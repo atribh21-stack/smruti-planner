@@ -1,0 +1,24 @@
+{
+  "name": "Smruti Planner — સ્મૃતિ પ્લાનર",
+  "short_name": "Smruti",
+  "description": "Private encrypted Guru Smruti & Labh diary with PDF/Word import, On This Day recall, voice typing, and photos.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#faf7f2",
+  "theme_color": "#b85d19",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

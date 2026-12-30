@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#b85d19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Smruti" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <title>Smruti Planner — સ્મૃતિ પ્લાનર</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=11" />
+  <!-- PDF.js for client-side PDF text extraction (runs locally in browser, no upload to any server) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+  <!-- JSZip for client-side Word (.docx) text extraction (preserves full Gujarati Unicode) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+  <!-- Google Identity Services (for optional encrypted Google Drive sync) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <!-- ======================== LOCK / SETUP SCREEN ======================== -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="logo-ring auth-logo-ring">
+          <img src="logo.jpg" alt="Smruti Planner" class="brand-photo-logo" />
+        </div>
+        <h1>Smruti Planner</h1>
+        <p class="auth-gu">સ્મૃતિ પ્લાનર — ગુરુ લાભની યાદો</p>
+      </div>
+
+      <!-- Mode Switch Tabs: Sign In / Create Account -->
+      <div class="auth-tabs" role="tablist">
+        <button type="button" id="tab-signin" class="auth-tab active" role="tab">Sign In</button>
+        <button type="button" id="tab-signup" class="auth-tab" role="tab">Create Account</button>
+      </div>
+
+      <!-- Sign In Existing User -->
+      <form id="unlock-form" class="auth-form">
+        <h2>Sign In to Your Smruti Vault</h2>
+        <p class="auth-desc">Enter your username and password. We'll automatically connect your Google Drive account.</p>
+
+        <label class="field">
+          <span>Username</span>
+          <input type="text" id="unlock-username" list="known-users-list" autocomplete="username" placeholder="e.g., achal" />
+          <datalist id="known-users-list"></datalist>
+        </label>
+
+        <label class="field">
+          <span>Password</span>
+          <input type="password" id="unlock-password" required autocomplete="current-password" placeholder="Enter your password" />
+        </label>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="unlock-remember" checked />
+          <span>Stay unlocked on refresh (this tab only)</span>
+        </label>
+
+        <p id="unlock-hint" class="auth-hint hidden"></p>
+        <div id="unlock-error" class="form-error hidden"></div>
+
+        <button type="submit" class="btn btn-primary btn-full">Sign In &amp; Connect Drive</button>
+
+        <div class="auth-divider"><span>or</span></div>
+        <button type="button" id="unlock-drive-restore-btn" class="btn btn-secondary btn-full" style="margin-bottom:0.55rem;">
+          ☁️ Restore from Google Drive
+        </button>
+
+        <div class="auth-footer-links">
+          <button type="button" id="unlock-restore-btn" class="link-btn">Restore .json Backup</button>
+          <button type="button" id="reset-vault-btn" class="link-btn danger-text">Reset Vault</button>
+        </div>
+      </form>
+
+      <!-- Create New User Account -->
+      <form id="setup-form" class="auth-form hidden">
+        <h2>Create New Account</h2>
+        <p class="auth-desc">
+          Set your username, Google email, and password. Your smrutis are encrypted locally with
+          <strong>AES-256-GCM</strong> and linked to your Google Drive automatically.
+        </p>
+
+        <label class="field">
+          <span>Username</span>
+          <input type="text" id="setup-username" required minlength="2" autocomplete="username" placeholder="e.g., achal" />
+        </label>
+
+        <label class="field">
+          <span>Google Email Address <span id="setup-email-opt" class="muted small hidden">(optional)</span></span>
+          <input type="email" id="setup-email" required autocomplete="email" placeholder="yourname@gmail.com" />
+        </label>
+
+        <label class="field">
+          <span>Password (min 4 characters)</span>
+          <input type="password" id="setup-password" required minlength="4" autocomplete="new-password" placeholder="Enter a strong password" />
+        </label>
+
+        <label class="field">
+          <span>Confirm Password</span>
+          <input type="password" id="setup-confirm" required minlength="4" autocomplete="new-password" placeholder="Re-enter password" />
+        </label>
+
+        <label class="field">
+          <span>Password Hint (optional, stored unencrypted)</span>
+          <input type="text" id="setup-hint" maxlength="80" placeholder="e.g., Favourite shibir year + name" />
+        </label>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="setup-auto-drive" checked />
+          <span>Connect my Google Drive automatically</span>
+        </label>
+
+        <div id="setup-error" class="form-error hidden"></div>
+
+        <button type="submit" class="btn btn-primary btn-full">Create Account &amp; Connect Drive</button>
+
+        <div class="auth-divider"><span>or</span></div>
+        <button type="button" id="setup-drive-restore-btn" class="btn btn-secondary btn-full" style="margin-bottom:0.55rem;">
+          ☁️ Restore from Google Drive
+        </button>
+        <button type="button" id="setup-restore-btn" class="btn btn-ghost btn-full">
+          Restore from Encrypted Backup (.json)
+        </button>
+      </form>
+      <input type="file" id="restore-file-input" accept=".json" class="hidden" />
+
+      <div class="auth-security-badge">
+        🔒 100% Local • Zero Servers • PBKDF2 + AES-256-GCM
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== MAIN APP SHELL ======================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Sidebar (Desktop) -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="logo-ring sidebar-logo-ring">
+          <img src="logo.jpg" alt="Smruti" class="brand-photo-logo" />
+        </div>
+        <div>
+          <div class="brand-title">Smruti Planner</div>
+          <div class="brand-sub">સ્મૃતિ પ્લાનર</div>
+        </div>
+      </div>
+
+      <button id="btn-new-smruti" class="btn btn-primary btn-full sidebar-cta">
+        + New Smruti
+      </button>
+
+      <nav class="nav-list" aria-label="Main navigation">
+        <button class="nav-item active" data-view="today">
+          <span class="nav-icon">✨</span>
+          <span>Today &amp; Memories</span>
+          <span class="nav-badge hidden" id="badge-today">0</span>
+        </button>
+        <button class="nav-item" data-view="calendar">
+          <span class="nav-icon">📅</span>
+          <span>Calendar</span>
+        </button>
+        <button class="nav-item" data-view="day-of-month">
+          <span class="nav-icon">🔁</span>
+          <span>Same Date (1–31)</span>
+        </button>
+        <button class="nav-item" data-view="all">
+          <span class="nav-icon">📖</span>
+          <span>All Smrutis</span>
+          <span class="nav-badge" id="badge-all">0</span>
+        </button>
+        <button class="nav-item" data-view="nodate">
+          <span class="nav-icon">⏳</span>
+          <span>No Date (તારીખ નથી)</span>
+          <span class="nav-badge hidden" id="badge-nodate">0</span>
+        </button>
+        <button class="nav-item" data-view="import">
+          <span class="nav-icon">📄</span>
+          <span>PDF / Text Import</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-icon">⚙️</span>
+          <span>Settings &amp; Backup</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="vault-status">
+          <span class="status-dot" id="sidebar-sync-dot"></span>
+          <span id="sidebar-sync-text">Vault Encrypted</span>
+        </div>
+        <button id="btn-lock" class="btn btn-ghost btn-sm" title="Lock vault now">
+          🔒 Lock
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-mobile-brand">
+          <img src="logo.jpg" alt="Smruti" class="mobile-logo-img" /> <strong>Smruti</strong>
+        </div>
+        <div class="search-wrap">
+          <span class="search-icon">🔍</span>
+          <input type="search" id="global-search" placeholder="Search smruti, tag, location (English / ગુજરાતી)..." />
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-top-sync" class="btn btn-ghost btn-sm" title="Sync with Google Drive (pull latest / push changes)">
+            🔄 Sync
+          </button>
+          <button id="btn-quick-voice" class="btn btn-secondary btn-sm" title="Record a new Smruti by voice (Gujarati / English / Hindi)">
+            🎤 Voice
+          </button>
+          <button id="btn-theme" class="btn btn-ghost btn-sm" title="Switch Day / Evening Darshan theme">
+            🌙
+          </button>
+          <button id="btn-story-mode" class="btn btn-secondary btn-sm" title="Open interactive Memory Story slideshow">
+            ▶ Stories
+          </button>
+          <button id="btn-random" class="btn btn-ghost btn-sm" title="Show a random past smruti">
+            🎲 Random
+          </button>
+          <button id="btn-mobile-new" class="btn btn-primary btn-sm mobile-only">
+            + Add
+          </button>
+          <button id="btn-mobile-lock" class="btn btn-ghost btn-sm mobile-only" title="Lock">
+            🔒
+          </button>
+        </div>
+      </header>
+
+      <!-- Views Container -->
+      <div class="views-container">
+        <!-- VIEW: TODAY & MEMORIES -->
+        <section id="view-today" class="view active">
+          <div class="view-header">
+            <div>
+              <h2>Today &amp; Memories <span class="gu-sub">આજની સ્મૃતિ</span></h2>
+              <p id="today-date-label" class="muted"></p>
+            </div>
+            <button id="btn-load-demo" class="btn btn-ghost btn-sm hidden">
+              Load Sample Smrutis
+            </button>
+          </div>
+
+          <!-- Interactive Hero Spotlight Banner -->
+          <div id="hero-spotlight" class="hero-spotlight hidden">
+            <div class="hero-glow" aria-hidden="true"></div>
+            <div class="hero-top">
+              <span class="hero-pill" id="hero-pill">🪔 Today's Memory</span>
+              <div class="hero-nav">
+                <button id="hero-prev" class="hero-arrow" aria-label="Previous memory">‹</button>
+                <span id="hero-counter" class="hero-counter">1 / 1</span>
+                <button id="hero-next" class="hero-arrow" aria-label="Next memory">›</button>
+              </div>
+            </div>
+            <h3 id="hero-title" class="hero-title"></h3>
+            <p id="hero-body" class="hero-body"></p>
+            <blockquote id="hero-quote" class="hero-quote hidden"></blockquote>
+            <div class="hero-actions">
+              <button id="hero-open-btn" class="btn btn-primary btn-sm">Read &amp; Edit</button>
+              <button id="hero-story-btn" class="btn btn-ghost btn-sm hero-ghost">▶ Play Stories</button>
+            </div>
+          </div>
+
+          <div class="stats-row" id="stats-row"></div>
+
+          <!-- Interactive Monthly Activity Chart -->
+          <div class="activity-card">
+            <div class="activity-head">
+              <strong>📊 Year Rhythm <span class="gu-sub">મહિના પ્રમાણે સ્મૃતિ</span></strong>
+              <span class="muted small">Click any month bar to open in Calendar</span>
+            </div>
+            <div id="month-bars" class="month-bars"></div>
+          </div>
+
+          <!-- Quick Interactive Filter Chips -->
+          <div id="today-filter-chips" class="filter-chips-bar">
+            <button type="button" class="filter-chip active" data-filter="all">All</button>
+            <button type="button" class="filter-chip" data-filter="star">★ Special Labh</button>
+            <button type="button" class="filter-chip" data-filter="#લાભ">#લાભ</button>
+            <button type="button" class="filter-chip" data-filter="#દર્શન">#દર્શન</button>
+            <button type="button" class="filter-chip" data-filter="#ઉપદેશ">#ઉપદેશ</button>
+            <button type="button" class="filter-chip" data-filter="#ઉત્સવ">#ઉત્સવ</button>
+          </div>
+
+          <!-- Yearly On This Day -->
+          <div class="memory-section">
+            <div class="section-head">
+              <h3>🎉 On This Day in Past Years <span class="gu-sub">ગયા વર્ષોમાં આ જ દિવસે</span></h3>
+              <span class="pill" id="yearly-count">0</span>
+            </div>
+            <div id="yearly-memories" class="cards-grid"></div>
+          </div>
+
+          <!-- Monthly Same Day -->
+          <div class="memory-section">
+            <div class="section-head">
+              <h3>🔁 Every Month on the <span id="today-day-num">--</span> <span class="gu-sub">દર મહિને આ તારીખે</span></h3>
+              <span class="pill" id="monthly-count">0</span>
+            </div>
+            <div id="monthly-memories" class="cards-grid"></div>
+          </div>
+
+          <!-- Recent 7 Days -->
+          <div class="memory-section">
+            <div class="section-head">
+              <h3>🕒 Recently Added <span class="gu-sub">તાજેતરની સ્મૃતિ</span></h3>
+            </div>
+            <div id="recent-memories" class="cards-grid"></div>
+          </div>
+        </section>
+
+        <!-- VIEW: CALENDAR -->
+        <section id="view-calendar" class="view">
+          <div class="view-header">
+            <h2>Calendar <span class="gu-sub">કૅલેન્ડર</span></h2>
+            <div class="cal-controls">
+              <button id="cal-prev" class="btn btn-ghost btn-sm">‹ Prev</button>
+              <strong id="cal-month-label" class="cal-label"></strong>
+              <button id="cal-next" class="btn btn-ghost btn-sm">Next ›</button>
+              <button id="cal-today" class="btn btn-ghost btn-sm">Today</button>
+            </div>
+          </div>
+
+          <div class="calendar-card">
+            <div class="calendar-weekdays">
+              <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+            </div>
+            <div id="calendar-grid" class="calendar-grid"></div>
+          </div>
+
+          <div id="calendar-day-detail" class="memory-section"></div>
+        </section>
+
+        <!-- VIEW: SAME DATE ACROSS ALL MONTHS (1-31) -->
+        <section id="view-day-of-month" class="view">
+          <div class="view-header">
+            <div>
+              <h2>Same Date, Any Month <span class="gu-sub">દર મહિને એક જ તારીખ</span></h2>
+              <p class="muted">Pick any day number (e.g. 21) to see every smruti from that date across all months and years.</p>
+            </div>
+          </div>
+
+          <div id="day-picker" class="day-picker"></div>
+
+          <div class="section-head" style="margin-top:1.25rem;">
+            <h3 id="dom-results-title">All smrutis on the 21st</h3>
+            <span class="pill" id="dom-count">0</span>
+          </div>
+          <div id="dom-results" class="cards-grid"></div>
+        </section>
+
+        <!-- VIEW: ALL SMRUTIS -->
+        <section id="view-all" class="view">
+          <div class="view-header">
+            <h2>All Smrutis <span class="gu-sub">બધી સ્મૃતિઓ</span></h2>
+            <div class="filter-row">
+              <select id="filter-year" class="select-input">
+                <option value="">All Years</option>
+              </select>
+              <select id="filter-tag" class="select-input">
+                <option value="">All Tags</option>
+              </select>
+              <select id="filter-location" class="select-input">
+                <option value="">All Locations</option>
+              </select>
+              <select id="sort-order" class="select-input">
+                <option value="date-desc">Newest Date First</option>
+                <option value="date-asc">Oldest Date First</option>
+                <option value="day-of-year">By Month &amp; Day</option>
+              </select>
+              <button type="button" id="btn-bulk-toggle" class="btn btn-ghost btn-sm">☑️ Select</button>
+            </div>
+          </div>
+          <div id="bulk-action-bar" class="missing-year-banner hidden" style="margin-bottom:1rem;">
+            <span id="bulk-selected-label"><strong>0</strong> selected</span>
+            <div class="missing-year-actions">
+              <button type="button" id="btn-bulk-select-all" class="btn btn-ghost btn-sm">Select All Shown</button>
+              <button type="button" id="btn-bulk-delete" class="btn btn-danger btn-sm">🗑 Delete Selected</button>
+              <button type="button" id="btn-bulk-cancel" class="btn btn-ghost btn-sm">Done</button>
+            </div>
+          </div>
+          <div id="all-list" class="cards-grid"></div>
+        </section>
+
+        <!-- VIEW: NO DATE -->
+        <section id="view-nodate" class="view">
+          <div class="view-header">
+            <div>
+              <h2>No Date <span class="gu-sub">તારીખ નથી</span></h2>
+              <p class="muted">Smrutis waiting for a date. Edit any entry to assign a date later.</p>
+            </div>
+          </div>
+          <div id="nodate-list" class="cards-grid"></div>
+        </section>
+
+        <!-- VIEW: PDF / TEXT IMPORTER -->
+        <section id="view-import" class="view">
+          <div class="view-header">
+            <div>
+              <h2>PDF &amp; Text Smart Importer <span class="gu-sub">PDF માંથી તારીખ પ્રમાણે લાવો</span></h2>
+              <p class="muted">
+                Reads formats like <code>/21/02/23</code>, <code>21/02/2023</code>, <code>21/2</code>, <code>21 feb</code>, <code>21 ફેબ્રુઆરી</code>, and Gujarati digits (<code>૨૧/૦૨/૨૩</code>).
+                Everything is processed <strong>locally in your browser</strong>.
+              </p>
+            </div>
+          </div>
+
+          <div class="import-panel">
+            <div class="import-options">
+              <label class="field inline-field">
+                <span>Default year (for dates like <code>21/2</code> or <code>21 feb</code>):</span>
+                <input type="number" id="import-default-year" min="1950" max="2100" value="2026" />
+              </label>
+
+              <label class="field inline-field">
+                <span>Default tag:</span>
+                <input type="text" id="import-default-tag" placeholder="#લાભ" value="#લાભ" />
+              </label>
+
+              <label class="field inline-field">
+                <span>Default location:</span>
+                <input type="text" id="import-default-location" list="location-suggestions" placeholder="e.g., Robbinsville" style="width:150px;" />
+              </label>
+
+              <label class="field inline-field">
+                <span>Photo mode:</span>
+                <select id="import-photo-mode" class="select-input" style="min-width:165px;">
+                  <option value="exact">Exact position (strict Y)</option>
+                  <option value="manual">Manual review (don't auto-attach)</option>
+                </select>
+              </label>
+            </div>
+
+            <!-- Batch Location Updater for Last Uploaded Batch -->
+            <div class="missing-year-banner" id="batch-location-bar" style="margin-top:0.25rem;">
+              <div class="missing-year-text">
+                <strong>📍 Add Location to Imported Smrutis</strong>
+                <span class="small" id="batch-loc-subtitle">Assign one location to your last uploaded batch or all entries missing a location.</span>
+              </div>
+              <div class="missing-year-actions">
+                <input type="text" id="batch-location-input" list="location-suggestions" placeholder="e.g., Robbinsville" class="year-mini-input" style="width:160px;" />
+                <button type="button" id="btn-apply-batch-loc" class="btn btn-primary btn-sm">Preview Last Batch</button>
+                <button type="button" id="btn-apply-empty-loc" class="btn btn-secondary btn-sm">Preview Empty Locations</button>
+                <button type="button" id="btn-delete-last-batch" class="btn btn-danger btn-sm">🗑 Delete Last Batch</button>
+              </div>
+            </div>
+
+            <div class="drop-zone" id="import-drop-zone">
+              <div class="drop-icon">📄</div>
+              <p><strong>Drop a PDF, Word (.docx), or .txt/.md file here</strong>, or click to choose</p>
+              <p class="muted small">100% local extraction — preserves Gujarati Unicode &amp; auto-attaches embedded photos (compressed for Google Drive)</p>
+              <input type="file" id="import-file-input" accept=".pdf,.docx,.txt,.md" class="hidden" />
+              <button type="button" id="btn-choose-file" class="btn btn-secondary">Choose PDF / Word / Text File</button>
+            </div>
+
+            <div class="auth-divider"><span>or import straight from a Google Drive / Docs link</span></div>
+
+            <div class="loc-input-row" style="margin-bottom:0.85rem;">
+              <input type="url" id="import-drive-link" placeholder="Paste Google Drive file or Google Doc link (no download needed)..." style="padding:0.6rem 0.8rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font:inherit;" />
+              <button type="button" id="btn-import-drive-link" class="btn btn-secondary btn-sm loc-gps-btn">☁️ Fetch from Drive</button>
+            </div>
+
+            <div class="auth-divider"><span>or paste notes directly</span></div>
+
+            <label class="field">
+              <span>Paste raw text with dates</span>
+              <textarea id="import-textarea" rows="6" placeholder="/21/02/23&#10;Had wonderful labh of Guru during morning darshan...&#10;&#10;21/2&#10;Short remembrance from evening satsang...&#10;&#10;21 feb&#10;Special blessing received at mandir."></textarea>
+            </label>
+
+            <div class="import-actions">
+              <button type="button" id="btn-parse-text" class="btn btn-primary">Detect Dates &amp; Preview</button>
+              <button type="button" id="btn-run-gemini-ocr" class="btn btn-secondary hidden">✨ Smart AI OCR (Gemini)</button>
+              <button type="button" id="btn-run-ocr" class="btn btn-ghost hidden">🔍 Basic OCR (Tesseract)</button>
+              <button type="button" id="btn-stop-ocr" class="btn btn-danger btn-sm hidden">⏹ Stop OCR</button>
+              <button type="button" id="btn-sample-import" class="btn btn-ghost">Try Sample Text</button>
+            </div>
+            <div id="gemini-ocr-config" class="gemini-ocr-box hidden">
+              <div class="loc-input-row">
+                <input type="password" id="gemini-api-key" placeholder="Paste your free Gemini API key (aistudio.google.com/apikey)..." style="padding:0.48rem 0.7rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font:inherit;font-size:0.86rem;" />
+                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" style="white-space:nowrap;">Get Free Key ↗</a>
+              </div>
+              <p class="muted small" style="margin-top:0.35rem;">✨ Reads mixed Gujarati + English + Gujlish + dates accurately. Key is saved <strong>encrypted</strong> inside your vault and sent only from your browser directly to Google.</p>
+            </div>
+            <div id="ocr-progress-wrap" class="ocr-progress-wrap hidden">
+              <div class="ocr-progress-bar"><div id="ocr-progress-fill" class="ocr-progress-fill"></div></div>
+              <span id="ocr-progress-label" class="muted small"></span>
+            </div>
+            <div id="import-status" class="import-status hidden"></div>
+          </div>
+
+          <!-- Preview Table -->
+          <div id="import-preview-wrap" class="import-preview-wrap hidden">
+            <div id="missing-year-banner" class="missing-year-banner hidden">
+              <div class="missing-year-text">
+                <strong>⚠️ <span id="missing-year-count">0</span> smruti(s) had no year</strong>
+                <span class="small">(e.g. <code>21/2</code> or <code>21 feb</code>) — highlighted below so you can set the right year:</span>
+              </div>
+              <div class="missing-year-actions">
+                <input type="number" id="apply-missing-year-input" min="1950" max="2100" value="2023" class="year-mini-input" />
+                <button type="button" id="btn-apply-missing-year" class="btn btn-secondary btn-sm">Apply to Missing</button>
+              </div>
+            </div>
+            <div class="section-head">
+              <div>
+                <h3>Preview Detected Smrutis (<span id="preview-count">0</span>)</h3>
+                <p id="preview-stats-sub" class="muted small"></p>
+              </div>
+              <div class="preview-bulk-actions">
+                <button type="button" id="btn-select-all-preview" class="btn btn-ghost btn-sm">Select All</button>
+                <button type="button" id="btn-save-imported" class="btn btn-primary btn-sm">Save Selected to Vault</button>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="preview-table">
+                <thead>
+                  <tr>
+                    <th style="width:36px;"></th>
+                    <th style="width:155px;">Detected Date</th>
+                    <th style="width:120px;">Match</th>
+                    <th>Smruti Preview</th>
+                    <th style="width:120px;">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="import-preview-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: SETTINGS & BACKUP -->
+        <section id="view-settings" class="view">
+          <div class="view-header">
+            <h2>Settings &amp; Backup <span class="gu-sub">સેટિંગ્સ અને બેકઅપ</span></h2>
+          </div>
+
+          <div class="settings-grid">
+            <div class="settings-card">
+              <h3>🔐 Change Vault Password</h3>
+              <p class="muted">Re-encrypts all your smrutis and photos with a new AES-256-GCM key.</p>
+              <form id="change-pw-form" class="settings-form">
+                <label class="field">
+                  <span>Current Password</span>
+                  <input type="password" id="cpw-old" required />
+                </label>
+                <label class="field">
+                  <span>New Password</span>
+                  <input type="password" id="cpw-new" required minlength="4" />
+                </label>
+                <label class="field">
+                  <span>Confirm New Password</span>
+                  <input type="password" id="cpw-confirm" required minlength="4" />
+                </label>
+                <label class="field">
+                  <span>New Password Hint (optional)</span>
+                  <input type="text" id="cpw-hint" maxlength="80" />
+                </label>
+                <div id="cpw-msg" class="form-msg hidden"></div>
+                <button type="submit" class="btn btn-primary">Update Password</button>
+              </form>
+            </div>
+
+            <div class="settings-card">
+              <h3>⏱️ Auto-Lock Timer</h3>
+              <p class="muted">Automatically lock your vault when idle (like Day One &amp; Diarium).</p>
+              <label class="field">
+                <span>Lock after inactivity</span>
+                <select id="setting-autolock" class="select-input">
+                  <option value="2">2 minutes</option>
+                  <option value="5">5 minutes</option>
+                  <option value="15">15 minutes</option>
+                  <option value="30">30 minutes</option>
+                  <option value="0">Manual only</option>
+                </select>
+              </label>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="setting-stay-unlocked" checked />
+                <span>Stay unlocked on refresh (clears when tab closes or Lock is clicked)</span>
+              </label>
+
+              <hr class="divider" />
+
+              <h3>💾 Encrypted Backup</h3>
+              <p class="muted">Export your entire encrypted vault (including photos) to save on Google Drive, iCloud, or USB.</p>
+              <div class="btn-row">
+                <button type="button" id="btn-export-backup" class="btn btn-primary">Download Encrypted Backup</button>
+                <button type="button" id="btn-import-backup" class="btn btn-ghost">Restore Backup</button>
+              </div>
+              <div id="backup-msg" class="form-msg hidden"></div>
+            </div>
+
+            <div class="settings-card">
+              <h3>☁️ Google Drive Live Sync (Encrypted)</h3>
+              <p class="muted">Auto-sync your <strong>AES-256-GCM encrypted</strong> vault to your own Google Drive so you never lose your smrutis. Even Google cannot read your text or photos.</p>
+              <div class="drive-status-box" id="drive-status-box">
+                <span class="status-dot" id="drive-status-dot"></span>
+                <span id="drive-status-label">Not connected</span>
+              </div>
+              <p class="muted small" style="margin-top:0.45rem;">📁 Saves to: <strong>My Drive / Smruti Planner / smruti-planner-vault.enc.json</strong></p>
+              <label class="field" style="margin-top:0.75rem;">
+                <span>Google OAuth Client ID (pre-configured)</span>
+                <input type="text" id="drive-client-id" value="510904562825-9po38r432fd327846hb8s4p8bqhlmsgj.apps.googleusercontent.com" placeholder="xxxx.apps.googleusercontent.com" />
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="drive-autosync" />
+                <span>Auto-sync to Drive after every save &amp; every 5 min</span>
+              </label>
+              <div class="btn-row">
+                <button type="button" id="btn-drive-connect" class="btn btn-primary btn-sm">Connect Google Drive</button>
+                <button type="button" id="btn-drive-push" class="btn btn-secondary btn-sm hidden">↑ Sync Now</button>
+                <button type="button" id="btn-drive-pull" class="btn btn-ghost btn-sm hidden">↓ Restore from Drive</button>
+                <button type="button" id="btn-drive-disconnect" class="btn btn-ghost btn-sm hidden">Disconnect</button>
+              </div>
+              <p class="muted small" style="margin-top:0.65rem;">
+                Tip: In Google Cloud Console, enable <strong>Google Drive API</strong> and add this app's URL to Authorized JavaScript Origins. No setup? Use <strong>Download Encrypted Backup</strong> above and drop it into Drive.
+              </p>
+              <div id="drive-msg" class="form-msg hidden"></div>
+            </div>
+
+            <div class="settings-card">
+              <h3>📚 Export Smrutis (Year-wise / Book)</h3>
+              <p class="muted">Export your memories cleanly sorted by date — for printing, sharing, or keeping an offline archive.</p>
+              <label class="field">
+                <span>Choose Year / Scope</span>
+                <select id="export-scope" class="select-input" style="width:100%;">
+                  <option value="all">All Years</option>
+                </select>
+              </label>
+              <div class="btn-row">
+                <button type="button" id="btn-export-pdf" class="btn btn-primary btn-sm">📄 Print / Save PDF Book</button>
+                <button type="button" id="btn-export-md" class="btn btn-secondary btn-sm">📝 Export .md / Text</button>
+                <button type="button" id="btn-export-csv" class="btn btn-ghost btn-sm">📊 Export .csv</button>
+              </div>
+              <div id="export-msg" class="form-msg hidden"></div>
+            </div>
+
+            <div class="settings-card">
+              <h3>📋 Security Summary</h3>
+              <ul class="security-list">
+                <li>✅ <strong>AES-256-GCM</strong> authenticated encryption at rest</li>
+                <li>✅ <strong>PBKDF2-SHA256</strong> (250,000 iterations + random salt)</li>
+                <li>✅ <strong>Search stays private</strong> — runs in memory only after unlock</li>
+                <li>✅ <strong>Zero cloud tracking</strong> — data stays in your browser's IndexedDB</li>
+                <li>✅ <strong>PDF parsing is local</strong> — files never leave your device</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Bottom Nav (Mobile) -->
+    <nav class="mobile-nav" aria-label="Mobile navigation">
+      <button class="mobile-nav-item active" data-view="today"><span>✨</span>Today</button>
+      <button class="mobile-nav-item" data-view="calendar"><span>📅</span>Cal</button>
+      <button class="mobile-nav-item" data-view="day-of-month"><span>🔁</span>1–31</button>
+      <button class="mobile-nav-item" data-view="import"><span>📄</span>PDF</button>
+      <button class="mobile-nav-item" data-view="settings"><span>⚙️</span>Settings</button>
+    </nav>
+  </div>
+
+  <!-- ======================== ADD / EDIT SMRUTI MODAL ======================== -->
+  <div id="smruti-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop" data-close="smruti-modal"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-title">New Smruti</h3>
+        <button class="icon-btn" data-close="smruti-modal" aria-label="Close">✕</button>
+      </div>
+      <form id="smruti-form" class="modal-body">
+        <input type="hidden" id="entry-id" />
+
+        <div class="form-row-2">
+          <label class="field">
+            <span>Date (leave blank for No Date)</span>
+            <input type="date" id="entry-date" />
+          </label>
+          <div class="field">
+            <span>Location (સ્થળ)</span>
+            <div class="loc-input-row">
+              <input type="text" id="entry-location" list="location-suggestions" placeholder="e.g., Robbinsville, Mandir" />
+              <button type="button" id="btn-detect-location" class="btn btn-secondary btn-sm loc-gps-btn" title="Use my current GPS location">
+                📍 Use GPS
+              </button>
+            </div>
+            <datalist id="location-suggestions"></datalist>
+          </div>
+        </div>
+        <div id="quick-locations" class="quick-tags quick-locations-full"></div>
+
+        <label class="field">
+          <span>Title (optional)</span>
+          <input type="text" id="entry-title" placeholder="Short title for this labh or memory" />
+        </label>
+
+        <div class="field">
+          <div class="voice-label-row">
+            <span>Smruti / Notes (સ્મૃતિ)</span>
+            <div class="voice-controls">
+              <select id="voice-lang" class="select-input voice-lang-select" title="Voice recognition language">
+                <option value="gu-IN">ગુજરાતી (gu-IN)</option>
+                <option value="en-IN">English (India)</option>
+                <option value="hi-IN">हिन्दी (hi-IN)</option>
+                <option value="en-US">English (US)</option>
+              </select>
+              <button type="button" id="btn-voice-toggle" class="btn btn-voice btn-sm" title="Start/Stop live voice typing">
+                🎤 Speak
+              </button>
+            </div>
+          </div>
+          <div id="voice-live-bar" class="voice-live-bar hidden">
+            <span class="voice-pulse"></span>
+            <span id="voice-status-text">Listening... speak now</span>
+          </div>
+          <textarea id="entry-body" rows="5" placeholder="Write, tap 🎤 Speak, or just add a photo below (notes optional if adding photos)..."></textarea>
+        </div>
+
+        <label class="field">
+          <span>Guru's Quote / Key Takeaway (બોધ — optional)</span>
+          <input type="text" id="entry-quote" placeholder="Highlight a memorable sentence or updesh" />
+        </label>
+
+        <label class="field">
+          <span>Tags (comma separated)</span>
+          <input type="text" id="entry-tags" placeholder="#લાભ, #દર્શન, #ઉપદેશ" />
+          <div class="quick-tags">
+            <button type="button" class="chip" data-tag="#લાભ">#લાભ</button>
+            <button type="button" class="chip" data-tag="#દર્શન">#દર્શન</button>
+            <button type="button" class="chip" data-tag="#પ્રસંગ">#પ્રસંગ</button>
+            <button type="button" class="chip" data-tag="#ઉપદેશ">#ઉપદેશ</button>
+            <button type="button" class="chip" data-tag="#કૃપા">#કૃપા</button>
+            <button type="button" class="chip" data-tag="#ઉત્સવ">#ઉત્સવ</button>
+          </div>
+        </label>
+
+        <div class="field">
+          <span>Photos (ફોટા — auto-compressed &amp; stored encrypted in Drive)</span>
+          <div class="photo-upload-row">
+            <input type="file" id="entry-photos-input" accept="image/*" multiple class="hidden" />
+            <button type="button" id="btn-add-photos" class="btn btn-secondary btn-sm">📷 Add Photos</button>
+            <button type="button" id="btn-add-photo-drive" class="btn btn-ghost btn-sm">☁️ From Drive Link</button>
+            <span class="muted small">Compressed to save Google Drive space</span>
+          </div>
+          <div id="entry-photos-preview" class="photo-grid-edit"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-delete-entry" class="btn btn-danger hidden">Delete</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost" data-close="smruti-modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Smruti</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================== CLEAN READ-ONLY SMRUTI VIEWER MODAL ======================== -->
+  <div id="view-smruti-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="viewer-title">
+    <div class="modal-backdrop" data-close="view-smruti-modal"></div>
+    <div class="modal-dialog viewer-dialog">
+      <div class="modal-header">
+        <div class="viewer-meta-top">
+          <span class="date-chip" id="viewer-date"></span>
+          <span class="ago-chip hidden" id="viewer-ago"></span>
+          <span class="star-ribbon hidden" id="viewer-stars"></span>
+        </div>
+        <button class="icon-btn" data-close="view-smruti-modal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body viewer-body">
+        <h3 id="viewer-title" class="viewer-title"></h3>
+        <div id="viewer-text" class="viewer-text"></div>
+        <blockquote id="viewer-quote" class="card-quote viewer-quote hidden"></blockquote>
+        <div id="viewer-photos" class="viewer-photos"></div>
+        <div id="viewer-bottom-meta" class="viewer-bottom-meta"></div>
+      </div>
+      <div class="modal-footer viewer-footer">
+        <button type="button" id="viewer-copy-btn" class="btn btn-ghost btn-sm">📋 Copy</button>
+        <div class="modal-footer-right">
+          <button type="button" id="viewer-edit-btn" class="btn btn-primary btn-sm">✏️ Edit</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-close="view-smruti-modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== LIGHTBOX MODAL ======================== -->
+  <div id="lightbox" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="lightbox"></div>
+    <div class="lightbox-content">
+      <button class="icon-btn lightbox-close" data-close="lightbox" aria-label="Close">✕</button>
+      <button id="lightbox-prev" class="lightbox-nav left hidden" aria-label="Previous photo">‹</button>
+      <img id="lightbox-img" src="" alt="Smruti photo" />
+      <button id="lightbox-next" class="lightbox-nav right hidden" aria-label="Next photo">›</button>
+      <div id="lightbox-counter" class="lightbox-counter hidden"></div>
+    </div>
+  </div>
+
+  <!-- ======================== INTERACTIVE STORY MODE MODAL ======================== -->
+  <div id="story-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Memory Story Slideshow">
+    <div class="modal-backdrop story-backdrop" data-close="story-modal"></div>
+    <div class="story-shell">
+      <div class="story-progress" id="story-progress"></div>
+      <div class="story-topbar">
+        <span class="story-date-pill" id="story-date"></span>
+        <span class="story-ago-pill" id="story-ago"></span>
+        <button class="icon-btn story-close" data-close="story-modal" aria-label="Close">✕</button>
+      </div>
+      <div class="story-body-wrap">
+        <button id="story-prev" class="story-side-btn left" aria-label="Previous">‹</button>
+        <div class="story-card" id="story-card">
+          <div id="story-stars" class="story-stars hidden"></div>
+          <h3 id="story-title" class="story-title"></h3>
+          <p id="story-text" class="story-text"></p>
+          <blockquote id="story-quote" class="story-quote hidden"></blockquote>
+          <div id="story-photos" class="story-photos"></div>
+          <div id="story-tags" class="card-tags"></div>
+        </div>
+        <button id="story-next" class="story-side-btn right" aria-label="Next">›</button>
+      </div>
+      <div class="story-footer">
+        <button id="story-edit-btn" class="btn btn-secondary btn-sm">✏️ Edit Entry</button>
+        <span class="story-hint">Use ← → arrow keys • Esc to close</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== BATCH LOCATION PREVIEW MODAL ======================== -->
+  <div id="batch-loc-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="batch-loc-modal-title">
+    <div class="modal-backdrop" data-close="batch-loc-modal"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="batch-loc-modal-title">Preview Location Update</h3>
+        <button class="icon-btn" data-close="batch-loc-modal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" id="batch-loc-summary" style="margin-bottom:0.85rem;"></p>
+        <div class="preview-bulk-actions" style="margin-bottom:0.65rem;">
+          <button type="button" id="btn-batch-loc-toggle-all" class="btn btn-ghost btn-sm">Toggle All</button>
+        </div>
+        <div class="table-scroll" style="max-height:52vh;overflow-y:auto;">
+          <table class="preview-table">
+            <thead>
+              <tr>
+                <th style="width:36px;"></th>
+                <th style="width:115px;">Date</th>
+                <th>Smruti</th>
+                <th style="width:110px;">Old → New</th>
+              </tr>
+            </thead>
+            <tbody id="batch-loc-preview-body"></tbody>
+          </table>
+        </div>
+        <div class="modal-footer">
+          <span class="muted small" id="batch-loc-selected-count">0 selected</span>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost" data-close="batch-loc-modal">Cancel</button>
+            <button type="button" id="btn-confirm-batch-loc" class="btn btn-primary">Confirm &amp; Apply Location</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== DAILY DARSHAN POP-UP ON UNLOCK ======================== -->
+  <div id="darshan-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Daily Darshan Smruti">
+    <div class="modal-backdrop story-backdrop" data-close="darshan-modal"></div>
+    <div class="darshan-dialog">
+      <button class="icon-btn darshan-close" data-close="darshan-modal" aria-label="Close">✕</button>
+      <div class="darshan-eyebrow" id="darshan-eyebrow">🪔 Today's Smruti Darshan</div>
+      <div class="darshan-date" id="darshan-date"></div>
+      <h3 class="darshan-title" id="darshan-title"></h3>
+      <p class="darshan-body" id="darshan-body"></p>
+      <blockquote class="darshan-quote hidden" id="darshan-quote"></blockquote>
+      <div class="darshan-actions">
+        <button id="darshan-story-btn" class="btn btn-primary btn-sm">▶ Play All Stories</button>
+        <button id="darshan-open-btn" class="btn btn-secondary btn-sm">Read &amp; Edit</button>
+        <button class="btn btn-ghost btn-sm" data-close="darshan-modal">Enter Planner</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="crypto.js?v=3"></script>
+  <script src="storage.js?v=4"></script>
+  <script src="dateParser.js?v=9"></script>
+  <script src="app.js?v=28"></script>
+</body>
+</html>
