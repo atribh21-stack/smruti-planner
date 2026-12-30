@@ -314,6 +314,208 @@
     }
   }
 
+  const MANUAL_NOTE_ID = 'smruti-user-manual-v1';
+
+  function buildUserManualEntry() {
+    const bodyHtml = [
+      '<h1>📖 Smruti Planner — Complete User Manual</h1>',
+      '<div class="smruti-callout">💡<div><strong>Welcome!</strong> This built-in guide stays inside your vault so you can search, read, edit, or re-open it anytime from <strong>📖 User Guide</strong> in the sidebar.</div></div>',
+      '<h2>🧭 Where to Find What</h2>',
+      '<table class="smruti-table"><thead><tr><th>Section</th><th>What it does</th></tr></thead><tbody>',
+      '<tr><td><strong>+ New Smruti</strong></td><td>Create a note, voice-type (Gujarati/Hindi/English), or attach photos.</td></tr>',
+      '<tr><td><strong>Today &amp; Memories</strong></td><td>Daily Darshan spotlight, On This Day, Monthly reminders &amp; year chart.</td></tr>',
+      '<tr><td><strong>Calendar / 1–31</strong></td><td>Browse by month, or see every memory from the same day across all months.</td></tr>',
+      '<tr><td><strong>Folders / Pinned / Tags</strong></td><td>Organize with colored folders, pin favorites with <strong>+</strong>, and filter by global tags.</td></tr>',
+      '<tr><td><strong>PDF / Text Import</strong></td><td>Import PDF, Word <code>.docx</code>, or Google Drive links with AI OCR &amp; photo matching.</td></tr>',
+      '<tr><td><strong>Trash (30 days)</strong></td><td>Safely restore deleted smrutis anytime within 30 days.</td></tr>',
+      '</tbody></table>',
+      '<h2>✍️ Writing with <code>/</code> Slash Blocks &amp; Toolbar</h2>',
+      '<ul>',
+      '<li>Type <strong><code>/</code></strong> (or tap <strong>/ Blocks</strong>) to insert <strong>H1, H2, H3</strong>, <strong>Toggle Headings</strong>, <strong>Bullet / Numbered Lists</strong>, <strong>Quote</strong>, <strong>Callout</strong>, <strong>Code</strong>, <strong>2×3 Table</strong>, <strong>Timestamp</strong>, and <strong>Divider</strong>.</li>',
+      '<li>Use the 2-row toolbar for <strong>Undo/Redo</strong>, <strong>Bold/Italic/Underline/Strikethrough</strong>, <strong>Align</strong>, <strong>Font Size</strong>, <strong>6 Text Colors</strong>, and <strong>5 Highlight Backgrounds (H)</strong>.</li>',
+      '<li>Tap <strong>🎤 Speak</strong> for hands-free voice typing. Photo-only smrutis are allowed!</li>',
+      '</ul>',
+      '<h2>🔍 Smart Cross-Language Search</h2>',
+      '<ul>',
+      '<li>Search in English, Gujarati, or Gujlish — typing <strong>seva</strong> also finds <strong>સેવા</strong>, and <strong>updesh</strong> finds <strong>#ઉપદેશ</strong>.</li>',
+      '<li>Small typos are automatically forgiven (e.g., <strong>darsahn</strong> finds <em>Darshan</em>).</li>',
+      '</ul>',
+      '<h2>📄 PDF / Drive Import &amp; AI OCR</h2>',
+      '<ul>',
+      '<li>Best accuracy: use the original <strong>Google Doc / Word .docx</strong> (no OCR needed).</li>',
+      '<li>For Gujarati PDFs: load the PDF, click <strong>✨ Smart AI OCR (Gemini)</strong>, and paste your free Google AI Studio key once (saved encrypted). Uses <code>gemini-3.5-flash-lite</code> with auto-fallback.</li>',
+      '<li>Use <strong>Photo mode</strong>, <strong>↑ / ↓ / ✕</strong> photo move buttons, <strong>👁 View</strong> preview, and <strong>Batch Location</strong> before saving.</li>',
+      '</ul>',
+      '<h2>🔒 Privacy, Offline &amp; Google Drive Sync</h2>',
+      '<ul>',
+      '<li>Everything is encrypted locally with <strong>AES-256-GCM</strong>. Zero user data is stored on GitHub or Netlify.</li>',
+      '<li>Connect <strong>Google Drive</strong> under <strong>Settings &amp; Backup</strong> for automatic encrypted backup every 5 minutes and automatic sync when you return online.</li>',
+      '<li>Export year-wise printable <strong>PDF Book</strong>, <strong>Markdown</strong>, <strong>CSV</strong>, or encrypted <strong>.json backup</strong> anytime.</li>',
+      '</ul>',
+      '<blockquote>“Every small smruti saved today becomes a lifelong treasure of satsang.”</blockquote>',
+    ].join('\n');
+
+    const plainBody = [
+      'Smruti Planner — Complete User Manual (સંપૂર્ણ માર્ગદર્શિકા)',
+      '',
+      'Where to Find What:',
+      '- + New Smruti: Create a note, voice-type (Gujarati/Hindi/English), or attach photos.',
+      '- Today & Memories: Daily Darshan spotlight, On This Day, Monthly reminders & year chart.',
+      '- Calendar / 1–31: Browse by month, or see every memory from the same day across all months.',
+      '- Folders / Pinned / Tags: Color-coded folders, pinned shortcuts, and global cross-folder tags.',
+      '- PDF / Text Import: Import PDF, Word .docx, or Google Drive links with Smart AI OCR (Gemini).',
+      '- Trash: Recover deleted smrutis for 30 days.',
+      '',
+      'Writing & Formatting:',
+      '- Type / (or tap / Blocks) for H1, H2, H3, Toggle Headings, Lists, Quote, Callout, Code, Table, Timestamp, Divider.',
+      '- Use the toolbar for Undo/Redo, Bold/Italic/Underline/Strikethrough, Align, Font Size, 6 Text Colors & 5 Highlights.',
+      '',
+      'Smart Search:',
+      '- Type seva to find સેવા, updesh to find #ઉપદેશ; small typos are OK.',
+      '',
+      'Privacy & Sync:',
+      '- AES-256-GCM encrypted locally. Auto-syncs to your own Google Drive (My Drive / Smruti Planner /).',
+    ].join('\n');
+
+    const now = new Date().toISOString();
+    return {
+      id: MANUAL_NOTE_ID,
+      date: '',
+      title: '📖 Smruti Planner — Complete User Manual (માર્ગદર્શિકા)',
+      body: plainBody,
+      bodyHtml,
+      quote: 'Open 📖 User Guide in the sidebar anytime to replay the tour or read this manual.',
+      location: '',
+      tags: ['#guide', '#help', '#માર્ગદર્શિકા'],
+      folderId: '',
+      starred: false,
+      photos: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  async function ensureUserManualNote() {
+    if (!state.data?.settings) return false;
+    if (state.data.settings.manualNoteSeeded) return false;
+    const exists = (state.data.entries || []).some((e) => e.id === MANUAL_NOTE_ID);
+    if (!exists) {
+      state.data.entries.push(buildUserManualEntry());
+    }
+    state.data.settings.manualNoteSeeded = true;
+    await persistVault();
+    return true;
+  }
+
+  async function openManualNote() {
+    let entry = (state.data.entries || []).find((e) => e.id === MANUAL_NOTE_ID);
+    if (!entry) {
+      entry = buildUserManualEntry();
+      state.data.entries.push(entry);
+      state.data.settings.manualNoteSeeded = true;
+      await persistVault();
+      renderAll();
+    }
+    openViewModal(entry);
+  }
+
+  const TOUR_STEPS = [
+    {
+      icon: '🪔',
+      title: 'Welcome to Smruti Planner',
+      desc: 'Your private, encrypted satsang diary — works offline and syncs only to your own Google Drive.',
+      tips: [
+        ['🔒', 'All notes, photos & API keys are encrypted locally with <strong>AES-256-GCM</strong>.'],
+        ['☁️', 'Zero user data is stored on GitHub or Netlify.'],
+        ['📖', 'You can reopen <strong>User Guide</strong> from the sidebar anytime.'],
+      ],
+    },
+    {
+      icon: '🧭',
+      title: 'Where to Find Everything',
+      desc: 'The left sidebar holds your views and quick organization tools.',
+      tips: [
+        ['✨', '<strong>Today &amp; Memories</strong> — daily spotlight, On This Day &amp; year chart.'],
+        ['📅', '<strong>Calendar &amp; Same Date (1–31)</strong> — browse by month or day number.'],
+        ['📌', '<strong>PINNED &amp; FOLDERS</strong> — tap <strong>+</strong> to make colored folders &amp; pin favorites.'],
+        ['🗑️', '<strong>Trash</strong> — deleted notes stay recoverable for 30 days.'],
+      ],
+    },
+    {
+      icon: '✍️',
+      title: 'Write Rich Smrutis with /',
+      desc: 'Tap + New Smruti to open the rich editor with blocks, colors & voice typing.',
+      tips: [
+        ['⚡', 'Type <strong><code>/</code></strong> (or tap <strong>/ Blocks</strong>) for H1–H3, Toggle, Callout, Table &amp; Timestamp.'],
+        ['🎨', 'Use the 2-row toolbar for Bold/Italic/Underline, Align, Font Size, Colors &amp; Highlights.'],
+        ['🎤', 'Tap <strong>Speak</strong> to dictate in Gujarati, Hindi, or English hands-free.'],
+      ],
+    },
+    {
+      icon: '🔍',
+      title: 'Search Any Language + Memories',
+      desc: 'Find old smrutis fast even across scripts or with small typos.',
+      tips: [
+        ['🌐', 'Type <code>seva</code> to find <strong>સેવા</strong>, or <code>updesh</code> to find <strong>#ઉપદેશ</strong>.'],
+        ['✨', 'Typos like <code>darsahn</code> still match <em>Darshan</em>.'],
+        ['▶', 'Top bar has <strong>Stories</strong> slideshow, <strong>🎲 Random</strong> &amp; <strong>🌙 Dark Mode</strong>.'],
+      ],
+    },
+    {
+      icon: '📄',
+      title: 'PDF, Word & Drive Import',
+      desc: 'Bring in existing diaries with smart date detection and compressed photos.',
+      tips: [
+        ['📝', 'Best accuracy: use the original <strong>Google Doc / Word .docx</strong> (no OCR needed).'],
+        ['✨', 'For Gujarati PDFs: load the PDF → tap <strong>Smart AI OCR (Gemini)</strong> (free key once).'],
+        ['🖼️', 'Move photos with <strong>↑ / ↓ / ✕</strong> and double-check with <strong>👁 View</strong> before saving.'],
+      ],
+    },
+    {
+      icon: '☁️',
+      title: 'Google Drive Sync & Manual Note',
+      desc: 'Back up automatically so you never lose a single memory across devices.',
+      tips: [
+        ['🔄', 'Connect Google Drive in <strong>Settings &amp; Backup</strong> (auto-syncs every 5 mins).'],
+        ['📶', 'Works offline — edits sync automatically when internet returns.'],
+        ['📖', 'A complete <strong>User Manual Note</strong> is ready inside your vault anytime!'],
+      ],
+    },
+  ];
+
+  let tourStepIndex = 0;
+
+  function renderTourStep() {
+    const step = TOUR_STEPS[tourStepIndex];
+    if (!step) return;
+    $('tour-step-badge').textContent = `Step ${tourStepIndex + 1} of ${TOUR_STEPS.length}`;
+    $('tour-step-icon').textContent = step.icon;
+    $('tour-step-title').textContent = step.title;
+    $('tour-step-desc').textContent = step.desc;
+    $('tour-step-tips').innerHTML = step.tips
+      .map(([ic, html]) => `<div class="tour-tip-row"><span>${ic}</span><span>${html}</span></div>`)
+      .join('');
+    $('tour-dots').innerHTML = TOUR_STEPS.map(
+      (_, i) => `<span class="tour-dot${i === tourStepIndex ? ' active' : ''}"></span>`
+    ).join('');
+    $('btn-tour-prev').disabled = tourStepIndex === 0;
+    $('btn-tour-next').textContent = tourStepIndex === TOUR_STEPS.length - 1 ? 'Finish & Explore ✓' : 'Next →';
+  }
+
+  function startGuideTour() {
+    tourStepIndex = 0;
+    renderTourStep();
+    $('tour-modal').classList.remove('hidden');
+  }
+
+  async function closeGuideTour() {
+    $('tour-modal').classList.add('hidden');
+    if (state.data?.settings && !state.data.settings.tourCompleted) {
+      state.data.settings.tourCompleted = true;
+      await persistVault();
+    }
+  }
+
   async function onVaultUnlocked() {
     ensureCollections();
     $('auth-screen').classList.add('hidden');
@@ -324,6 +526,7 @@
     $('drive-client-id').value = state.data.settings?.driveClientId || DEFAULT_DRIVE_CLIENT_ID;
     $('drive-autosync').checked = Boolean(state.data.settings?.driveAutoSync);
     if ($('gemini-api-key')) $('gemini-api-key').value = state.data.settings?.geminiApiKey || '';
+    await ensureUserManualNote();
     populateLocationHelpers();
     updateBatchLocationSubtitle();
     updateDriveUI();
@@ -331,7 +534,11 @@
     renderAll();
     resetIdleTimer();
     startDriveSyncInterval();
-    maybeShowDailyDarshanPopup();
+    if (!state.data.settings?.tourCompleted) {
+      startGuideTour();
+    } else {
+      maybeShowDailyDarshanPopup();
+    }
   }
 
   // ---------- Rendering ----------
@@ -2982,6 +3189,22 @@
 
     // GPS location button
     $('btn-detect-location').addEventListener('click', detectCurrentLocation);
+
+    // User Guide & First-Time Tour buttons
+    $('btn-replay-tour')?.addEventListener('click', startGuideTour);
+    $('btn-open-manual-note')?.addEventListener('click', openManualNote);
+    $('btn-tour-skip')?.addEventListener('click', closeGuideTour);
+    $('btn-tour-prev')?.addEventListener('click', () => {
+      if (tourStepIndex > 0) { tourStepIndex--; renderTourStep(); }
+    });
+    $('btn-tour-next')?.addEventListener('click', () => {
+      if (tourStepIndex < TOUR_STEPS.length - 1) {
+        tourStepIndex++;
+        renderTourStep();
+      } else {
+        closeGuideTour();
+      }
+    });
 
     // Modal close buttons
     document.querySelectorAll('[data-close]').forEach((el) => {

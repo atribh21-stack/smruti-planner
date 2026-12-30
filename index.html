@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
   <!-- PDF.js for client-side PDF text extraction (runs locally in browser, no upload to any server) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <!-- JSZip for client-side Word (.docx) text extraction (preserves full Gujarati Unicode) -->
@@ -221,6 +221,10 @@
         <button class="nav-item" data-view="settings">
           <span class="nav-icon">⚙️</span>
           <span>Settings &amp; Backup</span>
+        </button>
+        <button class="nav-item" data-view="guide">
+          <span class="nav-icon">📖</span>
+          <span>User Guide (માર્ગદર્શિકા)</span>
         </button>
       </nav>
 
@@ -718,6 +722,87 @@
             </div>
           </div>
         </section>
+
+        <!-- VIEW: USER GUIDE / MANUAL -->
+        <section id="view-guide" class="view">
+          <div class="view-header">
+            <div>
+              <h1>📖 User Guide <span class="gu-sub">સંપૂર્ણ માર્ગદર્શિકા</span></h1>
+              <p class="subtitle">Everything Smruti Planner can do — organized in one easy place.</p>
+            </div>
+            <div class="btn-row" style="margin-top:0;">
+              <button id="btn-replay-tour" class="btn btn-primary btn-sm">🚀 Start First-Time Tour</button>
+              <button id="btn-open-manual-note" class="btn btn-secondary btn-sm">📝 Open Manual Note</button>
+            </div>
+          </div>
+
+          <div class="guide-grid">
+            <div class="guide-card">
+              <h3>1. Where to Find Everything</h3>
+              <ul>
+                <li><strong>+ New Smruti (top-left):</strong> Write a new memory, voice-type, or add photos.</li>
+                <li><strong>Today &amp; Memories:</strong> Daily spotlight, On This Day, Monthly reminders &amp; year chart.</li>
+                <li><strong>Calendar &amp; Same Date (1–31):</strong> Browse by month or see every memory on the 21st, 5th, etc.</li>
+                <li><strong>All Smrutis &amp; Starred:</strong> Full library with Folder / Year / Tag / Location filters &amp; sorting.</li>
+                <li><strong>No Date (તારીખ નથી):</strong> Memories without a date yet (including this User Manual note).</li>
+                <li><strong>Top Bar:</strong> Global smart search, <strong>Sync</strong>, <strong>🎤 Voice</strong>, <strong>🌙 Dark Mode</strong>, <strong>▶ Stories</strong>, and <strong>🎲 Random</strong>.</li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <h3>2. Writing, <code>/</code> Slash Blocks &amp; Formatting</h3>
+              <ul>
+                <li>Type <strong><code>/</code></strong> (or tap <strong>/ Blocks</strong>) in any note to insert <strong>H1, H2, H3</strong>, <strong>Toggle Headings</strong>, <strong>Bullet / Numbered Lists</strong>, <strong>Quote</strong>, <strong>Callout (💡)</strong>, <strong>Code</strong>, <strong>2×3 Table</strong>, <strong>Timestamp</strong>, and <strong>Divider</strong>.</li>
+                <li>Use the <strong>2-row toolbar</strong> for <strong>Undo / Redo</strong>, <strong>Bold / Italic / Underline / Strikethrough</strong>, <strong>Left / Center / Right Align</strong>, <strong>Font Size</strong>, <strong>6 Text Colors</strong>, and <strong>5 Highlight Backgrounds (H)</strong>.</li>
+                <li>Tap <strong>🎤 Speak</strong> (Gujarati, Hindi, or English) to dictate notes hands-free.</li>
+                <li><strong>Photo-only memories</strong> are allowed — just attach a photo and save!</li>
+                <li>Notes show <strong>Created</strong> and <strong>Edited</strong> timestamps right under the editor.</li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <h3>3. Folders, Pins, Tags &amp; Trash</h3>
+              <ul>
+                <li><strong>📁 Folders:</strong> Click <strong>+</strong> next to <em>FOLDERS</em> to create color-coded folders.</li>
+                <li><strong>📌 Pinned:</strong> Click <strong>+</strong> next to <em>PINNED</em> to pin favorite folders or tags for 1-tap access.</li>
+                <li><strong>🏷 Tags:</strong> Work across <em>all</em> folders — tap any tag in the sidebar to see every matching smruti.</li>
+                <li><strong>⭐ Starred:</strong> Tap ☆/★ on any card or inside the editor to bookmark special memories.</li>
+                <li><strong>🗑️ Trash:</strong> Deleted smrutis stay safely recoverable for <strong>30 days</strong> before permanent removal.</li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <h3>4. Cross-Language &amp; Fuzzy Search</h3>
+              <ul>
+                <li>Search works across <strong>English, Gujarati &amp; Gujlish</strong> automatically!</li>
+                <li>Typing <code>seva</code> also finds <strong>સેવા</strong>; <code>darshan</code> finds <strong>દર્શન</strong>; <code>updesh</code> finds <strong>#ઉપદેશ</strong>.</li>
+                <li><strong>Small typos are OK</strong> — typing <code>darsahn</code> still matches <em>Darshan</em>.</li>
+                <li>Search runs <strong>100% locally in memory</strong> after unlock — never sent to any server.</li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <h3>5. PDF / Word / Google Drive Import &amp; AI OCR</h3>
+              <ul>
+                <li>Upload a <strong>PDF, Word <code>.docx</code>, <code>.txt</code>, <code>.md</code></strong>, or paste a <strong>Google Drive / Docs link</strong>.</li>
+                <li><strong>Best accuracy:</strong> Use the original <strong>Google Doc / <code>.docx</code></strong> (no OCR needed).</li>
+                <li><strong>For Gujarati PDFs:</strong> Load the PDF, click <strong>✨ Smart AI OCR (Gemini)</strong>, and paste your free <strong>Google AI Studio</strong> key once (saved encrypted in your vault). Uses <code>gemini-3.5-flash-lite</code> with auto-fallback.</li>
+                <li><strong>Basic OCR (Tesseract):</strong> Offline/no-key fallback (best for plain English PDFs).</li>
+                <li>Use <strong>Photo mode</strong>, <strong>↑ / ↓ / ✕</strong> photo move buttons, <strong>👁 View</strong> preview, <strong>Apply to Missing</strong> year, and <strong>Batch Location</strong> before finalizing.</li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <h3>6. Privacy, Offline Mode &amp; Google Drive Sync</h3>
+              <ul>
+                <li><strong>AES-256-GCM Encrypted:</strong> Only your password can decrypt your smrutis, photos, and API key.</li>
+                <li><strong>Google Drive Sync:</strong> Connects to your own Drive under <code>My Drive / Smruti Planner /</code> — zero user data is stored on GitHub or Netlify.</li>
+                <li><strong>Auto-Sync + Offline Queue:</strong> Saves automatically on edit and every 5 minutes; changes made offline sync automatically when internet returns.</li>
+                <li><strong>Export / Book:</strong> In <strong>Settings &amp; Backup</strong>, export year-wise printable <strong>PDF Book</strong>, <strong>Markdown</strong>, <strong>CSV</strong>, or encrypted <strong>.json backup</strong>.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
       </div>
     </main>
 
@@ -1090,6 +1175,32 @@
     </div>
   </div>
 
+  <!-- ======================== FIRST-TIME GUIDED TOUR MODAL ======================== -->
+  <div id="tour-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tour-step-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog tour-dialog">
+      <div class="modal-header">
+        <div class="tour-header-meta">
+          <span class="tour-badge" id="tour-step-badge">Step 1 of 6</span>
+        </div>
+        <button id="btn-tour-skip" class="btn btn-ghost btn-sm" type="button">Skip Tour</button>
+      </div>
+      <div class="modal-body tour-body">
+        <div class="tour-icon" id="tour-step-icon">🪔</div>
+        <h2 id="tour-step-title">Welcome to Smruti Planner</h2>
+        <p id="tour-step-desc" class="tour-desc"></p>
+        <div id="tour-step-tips" class="tour-tips"></div>
+        <div class="tour-dots" id="tour-dots"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-tour-prev" class="btn btn-secondary btn-sm" type="button">← Back</button>
+        <div class="modal-footer-right">
+          <button id="btn-tour-next" class="btn btn-primary btn-sm" type="button">Next →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
@@ -1097,6 +1208,6 @@
   <script src="storage.js?v=4"></script>
   <script src="dateParser.js?v=9"></script>
   <script src="searchEngine.js?v=1"></script>
-  <script src="app.js?v=33"></script>
+  <script src="app.js?v=34"></script>
 </body>
 </html>
