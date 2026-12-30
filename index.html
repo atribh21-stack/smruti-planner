@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=13" />
   <!-- PDF.js for client-side PDF text extraction (runs locally in browser, no upload to any server) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <!-- JSZip for client-side Word (.docx) text extraction (preserves full Gujarati Unicode) -->
@@ -172,14 +172,51 @@
           <span>All Smrutis</span>
           <span class="nav-badge" id="badge-all">0</span>
         </button>
+        <button class="nav-item" data-view="starred">
+          <span class="nav-icon">⭐</span>
+          <span>Starred</span>
+          <span class="nav-badge hidden" id="badge-starred">0</span>
+        </button>
         <button class="nav-item" data-view="nodate">
           <span class="nav-icon">⏳</span>
           <span>No Date (તારીખ નથી)</span>
           <span class="nav-badge hidden" id="badge-nodate">0</span>
         </button>
+
+        <!-- Pinned Section -->
+        <div class="sidebar-section">
+          <div class="sidebar-section-head">
+            <span>📌 PINNED</span>
+            <button type="button" id="btn-add-pin" class="sidebar-plus-btn" title="Pin a folder or tag">+</button>
+          </div>
+          <div id="sidebar-pinned-list" class="sidebar-sublist"></div>
+        </div>
+
+        <!-- Colored Folders Section -->
+        <div class="sidebar-section">
+          <div class="sidebar-section-head">
+            <span>📁 FOLDERS</span>
+            <button type="button" id="btn-new-folder" class="sidebar-plus-btn" title="Create colored folder">+</button>
+          </div>
+          <div id="sidebar-folders-list" class="sidebar-sublist"></div>
+        </div>
+
+        <!-- Global Tags Section -->
+        <div class="sidebar-section">
+          <div class="sidebar-section-head">
+            <span>🏷 TAGS</span>
+          </div>
+          <div id="sidebar-tags-list" class="sidebar-tags-cloud"></div>
+        </div>
+
         <button class="nav-item" data-view="import">
           <span class="nav-icon">📄</span>
           <span>PDF / Text Import</span>
+        </button>
+        <button class="nav-item" data-view="trash">
+          <span class="nav-icon">🗑️</span>
+          <span>Trash</span>
+          <span class="nav-badge hidden" id="badge-trash">0</span>
         </button>
         <button class="nav-item" data-view="settings">
           <span class="nav-icon">⚙️</span>
@@ -207,7 +244,7 @@
         </div>
         <div class="search-wrap">
           <span class="search-icon">🔍</span>
-          <input type="search" id="global-search" placeholder="Search smruti, tag, location (English / ગુજરાતી)..." />
+          <input type="search" id="global-search" placeholder="Search ⌘K — e.g. 'seva' finds 'સેવા', typos OK..." />
         </div>
         <div class="topbar-actions">
           <button id="btn-top-sync" class="btn btn-ghost btn-sm" title="Sync with Google Drive (pull latest / push changes)">
@@ -359,8 +396,11 @@
         <!-- VIEW: ALL SMRUTIS -->
         <section id="view-all" class="view">
           <div class="view-header">
-            <h2>All Smrutis <span class="gu-sub">બધી સ્મૃતિઓ</span></h2>
+            <h2 id="all-view-heading">All Smrutis <span class="gu-sub">બધી સ્મૃતિઓ</span></h2>
             <div class="filter-row">
+              <select id="filter-folder" class="select-input">
+                <option value="">All Folders</option>
+              </select>
               <select id="filter-year" class="select-input">
                 <option value="">All Years</option>
               </select>
@@ -373,6 +413,8 @@
               <select id="sort-order" class="select-input">
                 <option value="date-desc">Newest Date First</option>
                 <option value="date-asc">Oldest Date First</option>
+                <option value="modified-desc">Recently Modified</option>
+                <option value="title-asc">Title (A–Z)</option>
                 <option value="day-of-year">By Month &amp; Day</option>
               </select>
               <button type="button" id="btn-bulk-toggle" class="btn btn-ghost btn-sm">☑️ Select</button>
@@ -387,6 +429,29 @@
             </div>
           </div>
           <div id="all-list" class="cards-grid"></div>
+        </section>
+
+        <!-- VIEW: STARRED -->
+        <section id="view-starred" class="view">
+          <div class="view-header">
+            <div>
+              <h2>Starred Smrutis <span class="gu-sub">સ્ટાર કરેલ</span></h2>
+              <p class="muted">Tap ☆ on any smruti to keep your most meaningful labh right here.</p>
+            </div>
+          </div>
+          <div id="starred-list" class="cards-grid"></div>
+        </section>
+
+        <!-- VIEW: TRASH BIN (30-DAY RECOVERY) -->
+        <section id="view-trash" class="view">
+          <div class="view-header">
+            <div>
+              <h2>Trash <span class="gu-sub">કચરાપેટી</span></h2>
+              <p class="muted">Deleted smrutis stay here for 30 days so you can restore them anytime.</p>
+            </div>
+            <button type="button" id="btn-empty-trash" class="btn btn-danger btn-sm">Empty Trash</button>
+          </div>
+          <div id="trash-list" class="cards-grid"></div>
         </section>
 
         <!-- VIEW: NO DATE -->
@@ -671,27 +736,39 @@
     <div class="modal-backdrop" data-close="smruti-modal"></div>
     <div class="modal-dialog">
       <div class="modal-header">
-        <h3 id="modal-title">New Smruti</h3>
+        <div class="modal-title-row">
+          <h3 id="modal-title">New Smruti</h3>
+          <button type="button" id="btn-modal-star" class="star-toggle-btn" title="Star this smruti">☆</button>
+          <span id="editor-autosave-status" class="autosave-pill hidden">Saved ✓</span>
+        </div>
         <button class="icon-btn" data-close="smruti-modal" aria-label="Close">✕</button>
       </div>
       <form id="smruti-form" class="modal-body">
         <input type="hidden" id="entry-id" />
+        <input type="hidden" id="entry-starred" value="0" />
 
         <div class="form-row-2">
           <label class="field">
             <span>Date (leave blank for No Date)</span>
             <input type="date" id="entry-date" />
           </label>
-          <div class="field">
-            <span>Location (સ્થળ)</span>
-            <div class="loc-input-row">
-              <input type="text" id="entry-location" list="location-suggestions" placeholder="e.g., Robbinsville, Mandir" />
-              <button type="button" id="btn-detect-location" class="btn btn-secondary btn-sm loc-gps-btn" title="Use my current GPS location">
-                📍 Use GPS
-              </button>
-            </div>
-            <datalist id="location-suggestions"></datalist>
+          <label class="field">
+            <span>Folder (ફોલ્ડર)</span>
+            <select id="entry-folder" class="select-input" style="width:100%;">
+              <option value="">No Folder</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="field">
+          <span>Location (સ્થળ)</span>
+          <div class="loc-input-row">
+            <input type="text" id="entry-location" list="location-suggestions" placeholder="e.g., Robbinsville, Mandir" />
+            <button type="button" id="btn-detect-location" class="btn btn-secondary btn-sm loc-gps-btn" title="Use my current GPS location">
+              📍 Use GPS
+            </button>
           </div>
+          <datalist id="location-suggestions"></datalist>
         </div>
         <div id="quick-locations" class="quick-tags quick-locations-full"></div>
 
@@ -702,7 +779,7 @@
 
         <div class="field">
           <div class="voice-label-row">
-            <span>Smruti / Notes (સ્મૃતિ)</span>
+            <span>Smruti / Notes (સ્મૃતિ) — type <code>/</code> for headings, lists, quotes</span>
             <div class="voice-controls">
               <select id="voice-lang" class="select-input voice-lang-select" title="Voice recognition language">
                 <option value="gu-IN">ગુજરાતી (gu-IN)</option>
@@ -715,11 +792,84 @@
               </button>
             </div>
           </div>
+
+          <!-- Compact Rich Formatting, Highlight & Text Color Toolbar -->
+          <div class="editor-toolbar" role="toolbar" aria-label="Formatting tools">
+            <button type="button" class="tb-btn" id="btn-open-slash" title="Insert block (/)">/ Blocks</button>
+            <button type="button" class="tb-btn" data-fmt="undo" title="Undo">↶</button>
+            <button type="button" class="tb-btn" data-fmt="redo" title="Redo">↷</button>
+            <span class="tb-sep"></span>
+            <button type="button" class="tb-btn" data-fmt="h1" title="Heading 1">H1</button>
+            <button type="button" class="tb-btn" data-fmt="h2" title="Heading 2">H2</button>
+            <button type="button" class="tb-btn" data-fmt="h3" title="Heading 3">H3</button>
+            <button type="button" class="tb-btn" data-fmt="bold" title="Bold"><strong>B</strong></button>
+            <button type="button" class="tb-btn" data-fmt="italic" title="Italic"><em>I</em></button>
+            <button type="button" class="tb-btn" data-fmt="underline" title="Underline"><u>U</u></button>
+            <button type="button" class="tb-btn" data-fmt="strike" title="Strikethrough"><s>S</s></button>
+            <span class="tb-sep"></span>
+            <button type="button" class="tb-btn" data-fmt="ul" title="Bullet list">•</button>
+            <button type="button" class="tb-btn" data-fmt="ol" title="Numbered list">1.</button>
+            <button type="button" class="tb-btn" data-fmt="quote" title="Quote">“”</button>
+            <button type="button" class="tb-btn" data-fmt="alignLeft" title="Align left">⫷</button>
+            <button type="button" class="tb-btn" data-fmt="alignCenter" title="Align center">≡</button>
+            <button type="button" class="tb-btn" data-fmt="alignRight" title="Align right">⫸</button>
+            <select id="editor-font-size" class="tb-select" title="Font size">
+              <option value="3">Normal</option>
+              <option value="2">Small</option>
+              <option value="4">Large</option>
+              <option value="5">XL</option>
+            </select>
+            <span class="tb-sep"></span>
+            <button type="button" class="color-dot" data-color="#b85d19" style="background:#b85d19;" title="Saffron text"></button>
+            <button type="button" class="color-dot" data-color="#1d4ed8" style="background:#1d4ed8;" title="Blue text"></button>
+            <button type="button" class="color-dot" data-color="#15803d" style="background:#15803d;" title="Green text"></button>
+            <button type="button" class="color-dot" data-color="#b91c1c" style="background:#b91c1c;" title="Red text"></button>
+            <button type="button" class="color-dot" data-color="#7e22ce" style="background:#7e22ce;" title="Purple text"></button>
+            <button type="button" class="color-dot" data-color="#a16207" style="background:#a16207;" title="Gold text"></button>
+            <button type="button" class="tb-btn hl-btn" data-bg="#fef08a" style="background:#fef08a;color:#422006;" title="Yellow highlight">H</button>
+            <button type="button" class="tb-btn hl-btn" data-bg="#fed7aa" style="background:#fed7aa;color:#431407;" title="Saffron highlight">H</button>
+            <button type="button" class="tb-btn hl-btn" data-bg="#fbcfe8" style="background:#fbcfe8;color:#500724;" title="Pink highlight">H</button>
+            <button type="button" class="tb-btn hl-btn" data-bg="#e9d5ff" style="background:#e9d5ff;color:#3b0764;" title="Purple highlight">H</button>
+            <button type="button" class="tb-btn hl-btn" data-bg="#fecaca" style="background:#fecaca;color:#450a0a;" title="Red highlight">H</button>
+            <button type="button" class="tb-btn" data-color="clear" title="Reset formatting & color">A</button>
+          </div>
+
           <div id="voice-live-bar" class="voice-live-bar hidden">
             <span class="voice-pulse"></span>
             <span id="voice-status-text">Listening... speak now</span>
           </div>
-          <textarea id="entry-body" rows="5" placeholder="Write, tap 🎤 Speak, or just add a photo below (notes optional if adding photos)..."></textarea>
+
+          <div class="editor-wrap">
+            <div id="entry-editor" class="rich-editor" contenteditable="true" data-placeholder="Write, type '/' for blocks, tap 🎤 Speak, or add a photo below..."></div>
+            <!-- Floating / Slash Command Menu -->
+            <div id="slash-menu" class="slash-menu hidden" role="menu">
+              <button type="button" class="slash-item" data-slash="h1"><span class="slash-ic">H1</span><div><strong>Heading 1</strong><small>Big section title</small></div></button>
+              <button type="button" class="slash-item" data-slash="h2"><span class="slash-ic">H2</span><div><strong>Heading 2</strong><small>Medium heading</small></div></button>
+              <button type="button" class="slash-item" data-slash="h3"><span class="slash-ic">H3</span><div><strong>Heading 3</strong><small>Small heading</small></div></button>
+              <button type="button" class="slash-item" data-slash="p"><span class="slash-ic">¶</span><div><strong>Plain Text</strong><small>Normal paragraph</small></div></button>
+              <button type="button" class="slash-item" data-slash="ul"><span class="slash-ic">•</span><div><strong>Bullet List</strong><small>Simple dotted list</small></div></button>
+              <button type="button" class="slash-item" data-slash="ol"><span class="slash-ic">1.</span><div><strong>Numbered List</strong><small>Ordered steps</small></div></button>
+              <button type="button" class="slash-item" data-slash="todo"><span class="slash-ic">☑</span><div><strong>To-do List</strong><small>Tasks to tick off</small></div></button>
+              <button type="button" class="slash-item" data-slash="toggle"><span class="slash-ic">▸</span><div><strong>Toggle List</strong><small>Hide &amp; show content inside</small></div></button>
+              <button type="button" class="slash-item" data-slash="toggleH1"><span class="slash-ic">▸H1</span><div><strong>Toggle Heading 1</strong><small>Collapsible large heading</small></div></button>
+              <button type="button" class="slash-item" data-slash="toggleH2"><span class="slash-ic">▸H2</span><div><strong>Toggle Heading 2</strong><small>Collapsible medium heading</small></div></button>
+              <button type="button" class="slash-item" data-slash="quote"><span class="slash-ic">“</span><div><strong>Quote</strong><small>Capture Guru's words</small></div></button>
+              <button type="button" class="slash-item" data-slash="callout"><span class="slash-ic">💡</span><div><strong>Callout</strong><small>Make writing stand out</small></div></button>
+              <button type="button" class="slash-item" data-slash="code"><span class="slash-ic">&lt;/&gt;</span><div><strong>Code</strong><small>Monospace snippet</small></div></button>
+              <button type="button" class="slash-item" data-slash="table"><span class="slash-ic">⊞</span><div><strong>Table</strong><small>Add a simple 2×3 table</small></div></button>
+              <button type="button" class="slash-item" data-slash="hr"><span class="slash-ic">—</span><div><strong>Divider</strong><small>Visually divide blocks</small></div></button>
+              <button type="button" class="slash-item" data-slash="date"><span class="slash-ic">📅</span><div><strong>Date</strong><small>Insert today's date</small></div></button>
+              <button type="button" class="slash-item" data-slash="timestamp"><span class="slash-ic">🕒</span><div><strong>Timestamp</strong><small>Insert date &amp; time now</small></div></button>
+              <button type="button" class="slash-item" data-slash="bgPurple"><span class="slash-ic" style="background:#e9d5ff;color:#3b0764;">A</span><div><strong>Purple background</strong><small>Highlight block purple</small></div></button>
+              <button type="button" class="slash-item" data-slash="bgPink"><span class="slash-ic" style="background:#fbcfe8;color:#500724;">A</span><div><strong>Pink background</strong><small>Highlight block pink</small></div></button>
+              <button type="button" class="slash-item" data-slash="bgRed"><span class="slash-ic" style="background:#fecaca;color:#450a0a;">A</span><div><strong>Red background</strong><small>Highlight block red</small></div></button>
+            </div>
+          </div>
+          <div class="editor-meta-row">
+            <span id="editor-word-count" class="muted small">0 words • ~1 min read</span>
+            <span id="editor-timestamps" class="muted small"></span>
+          </div>
+          <textarea id="entry-body" class="hidden"></textarea>
         </div>
 
         <label class="field">
@@ -771,6 +921,7 @@
           <span class="date-chip" id="viewer-date"></span>
           <span class="ago-chip hidden" id="viewer-ago"></span>
           <span class="star-ribbon hidden" id="viewer-stars"></span>
+          <button type="button" id="viewer-star-btn" class="star-toggle-btn" title="Star / Unstar">☆</button>
         </div>
         <button class="icon-btn" data-close="view-smruti-modal" aria-label="Close">✕</button>
       </div>
@@ -887,12 +1038,65 @@
     </div>
   </div>
 
+  <!-- ======================== NEW COLORED FOLDER MODAL ======================== -->
+  <div id="folder-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="folder-modal-title">
+    <div class="modal-backdrop" data-close="folder-modal"></div>
+    <div class="modal-dialog" style="max-width:420px;">
+      <div class="modal-header">
+        <h3 id="folder-modal-title">New Colored Folder</h3>
+        <button class="icon-btn" data-close="folder-modal" aria-label="Close">✕</button>
+      </div>
+      <form id="folder-form" class="modal-body">
+        <label class="field">
+          <span>Folder Name (ફોલ્ડરનું નામ)</span>
+          <input type="text" id="folder-name-input" required maxlength="40" placeholder="e.g., Shibir, Robbinsville, Updesh" />
+        </label>
+        <div class="field">
+          <span>Pick Folder Color</span>
+          <div id="folder-color-picker" class="folder-color-picker">
+            <button type="button" class="folder-swatch active" data-fcolor="#c26d1f" style="background:#c26d1f;"></button>
+            <button type="button" class="folder-swatch" data-fcolor="#d97706" style="background:#d97706;"></button>
+            <button type="button" class="folder-swatch" data-fcolor="#1d4ed8" style="background:#1d4ed8;"></button>
+            <button type="button" class="folder-swatch" data-fcolor="#15803d" style="background:#15803d;"></button>
+            <button type="button" class="folder-swatch" data-fcolor="#0f766e" style="background:#0f766e;"></button>
+            <button type="button" class="folder-swatch" data-fcolor="#be123c" style="background:#be123c;"></button>
+            <button type="button" class="folder-swatch" data-fcolor="#7e22ce" style="background:#7e22ce;"></button>
+            <button type="button" class="folder-swatch" data-fcolor="#475569" style="background:#475569;"></button>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <span></span>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost" data-close="folder-modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Create Folder</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================== PIN PICKER MODAL ======================== -->
+  <div id="pin-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="pin-modal"></div>
+    <div class="modal-dialog" style="max-width:440px;">
+      <div class="modal-header">
+        <h3>Pin Folder or Tag</h3>
+        <button class="icon-btn" data-close="pin-modal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" style="padding-bottom:1.1rem;">
+        <p class="muted small" style="margin-bottom:0.85rem;">Tap any folder or tag to pin/unpin it in your sidebar for 1-tap access.</p>
+        <div id="pin-picker-list" class="pin-picker-list"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
   <script src="crypto.js?v=3"></script>
   <script src="storage.js?v=4"></script>
   <script src="dateParser.js?v=9"></script>
-  <script src="app.js?v=28"></script>
+  <script src="searchEngine.js?v=1"></script>
+  <script src="app.js?v=33"></script>
 </body>
 </html>

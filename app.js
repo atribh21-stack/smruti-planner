@@ -48,6 +48,10 @@
     storyList: [],
     storyIdx: 0,
     recognition: null,
+    mediaRecorder: null,
+    audioChunks: [],
+    audioTimer: null,
+    audioSeconds: 0,
     isListening: false,
     voiceBaseText: '',
     driveToken: null,
@@ -122,17 +126,49 @@
 
   function matchesSearch(entry, query) {
     if (!query) return true;
-    const q = normalizeForSearch(query.trim());
-    const haystack = normalizeForSearch([
+    const folderObj = (state.data.folders || []).find((f) => f.id === entry.folderId);
+    const haystack = [
       entry.title,
       entry.body,
       entry.quote,
       entry.location,
       entry.date,
       formatDisplayDate(entry.date),
+      folderObj ? folderObj.name : '',
       (entry.tags || []).join(' '),
-    ].join(' '));
-    return haystack.includes(q);
+    ].join(' ');
+    if (typeof SmrutiSearch !== 'undefined') {
+      return SmrutiSearch.matches(haystack, query);
+    }
+    const q = normalizeForSearch(query.trim());
+    return normalizeForSearch(haystack).includes(q);
+  }
+
+  function ensureCollections() {
+    if (!Array.isArray(state.data.folders)) state.data.folders = [];
+    if (!Array.isArray(state.data.pinned)) state.data.pinned = [];
+    if (!Array.isArray(state.data.trash)) state.data.trash = [];
+    // Auto-purge Trash entries older than 30 days
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    state.data.trash = state.data.trash.filter((item) => {
+      const t = item.deletedAt ? new Date(item.deletedAt).getTime() : Date.now();
+      return t >= cutoff;
+    });
+  }
+
+  function getFolderById(folderId) {
+    if (!folderId) return null;
+    return (state.data.folders || []).find((f) => f.id === folderId) || null;
+  }
+
+  function moveEntriesToTrash(entriesToRemove) {
+    ensureCollections();
+    const nowIso = new Date().toISOString();
+    entriesToRemove.forEach((e) => {
+      state.data.trash.unshift({ ...e, deletedAt: nowIso });
+    });
+    const ids = new Set(entriesToRemove.map((e) => e.id));
+    state.data.entries = state.data.entries.filter((e) => !ids.has(e.id));
   }
 
   function isDuplicateEntry(candidate) {
@@ -279,6 +315,7 @@
   }
 
   async function onVaultUnlocked() {
+    ensureCollections();
     $('auth-screen').classList.add('hidden');
     $('app-shell').classList.remove('hidden');
     $('setting-autolock').value = String(state.data.settings?.autoLockMinutes ?? 5);
@@ -315,7 +352,7 @@
     if (isStarredEntry(entry)) card.classList.add('is-starred');
     if (state.bulkMode && state.bulkSelected.has(entry.id)) card.classList.add('bulk-selected');
     card.addEventListener('click', (e) => {
-      if (e.target.tagName === 'IMG' || e.target.classList.contains('bulk-check')) return;
+      if (e.target.tagName === 'IMG' || e.target.classList.contains('bulk-check') || e.target.closest('.card-star-btn')) return;
       if (state.bulkMode) {
         if (state.bulkSelected.has(entry.id)) state.bulkSelected.delete(entry.id);
         else state.bulkSelected.add(entry.id);
@@ -336,10 +373,14 @@
       ? `<blockquote class="card-quote">“${escapeHTML(entry.quote)}”</blockquote>`
       : '';
 
+    const folderObj = getFolderById(entry.folderId);
+    const folderBadgeHTML = folderObj
+      ? `<span class="folder-badge"><span class="folder-dot" style="background:${escapeHTML(folderObj.color)};"></span>${escapeHTML(folderObj.name)}</span>`
+      : '';
     const tags = [...(entry.tags || [])];
     if (entry.location) tags.unshift(`📍 ${entry.location}`);
-    const tagsHTML = tags.length
-      ? `<div class="card-tags">${tags.map((t) => `<span class="tag-pill">${escapeHTML(t)}</span>`).join('')}</div>`
+    const tagsHTML = (tags.length || folderBadgeHTML)
+      ? `<div class="card-tags">${folderBadgeHTML}${tags.map((t) => `<span class="tag-pill">${escapeHTML(t)}</span>`).join('')}</div>`
       : '';
 
     const titleHTML = entry.title
@@ -350,6 +391,7 @@
       ? `<span class="ago-chip">${escapeHTML(extraBadgeText)}</span>`
       : '';
 
+    const starredOn = Boolean(entry.starred);
     const bulkCheckHTML = state.bulkMode
       ? `<input type="checkbox" class="bulk-check" ${state.bulkSelected.has(entry.id) ? 'checked' : ''} aria-label="Select smruti" />`
       : '';
@@ -358,7 +400,10 @@
       ${bulkCheckHTML}
       <div class="card-meta">
         <span class="date-chip">${escapeHTML(formatDisplayDate(entry.date))}</span>
-        ${extraBadge}
+        <div style="display:flex;align-items:center;gap:0.25rem;">
+          ${extraBadge}
+          <button type="button" class="card-star-btn ${starredOn ? 'active' : ''}" title="${starredOn ? 'Unstar' : 'Star this smruti'}">${starredOn ? '★' : '☆'}</button>
+        </div>
       </div>
       ${titleHTML}
       <p class="card-body">${escapeHTML(entry.body)}</p>
@@ -366,6 +411,17 @@
       ${thumbsHTML}
       ${tagsHTML}
     `;
+
+    const starBtn = card.querySelector('.card-star-btn');
+    if (starBtn) {
+      starBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        entry.starred = !entry.starred;
+        await persistVault();
+        renderAll();
+        showToast(entry.starred ? 'Added to Starred!' : 'Removed from Starred.');
+      });
+    }
 
     const cbEl = card.querySelector('.bulk-check');
     if (cbEl) {
@@ -827,6 +883,15 @@
     const prevYear = yearSel.value;
     const prevTag = tagSel.value;
 
+    const folderSel = $('filter-folder');
+    const prevFolder = folderSel ? folderSel.value : '';
+    const folders = state.data.folders || [];
+    if (folderSel) {
+      folderSel.innerHTML = '<option value="">All Folders</option>' +
+        folders.map((f) => `<option value="${escapeHTML(f.id)}">${escapeHTML(f.name)}</option>`).join('');
+      folderSel.value = folders.some((f) => f.id === prevFolder) ? prevFolder : '';
+    }
+
     const years = [...new Set(state.data.entries.map((e) => parseISO(e.date)?.y).filter(Boolean))].sort((a, b) => b - a);
     yearSel.innerHTML = '<option value="">All Years</option>' + years.map((y) => `<option value="${y}">${y}</option>`).join('');
     yearSel.value = years.includes(Number(prevYear)) ? prevYear : '';
@@ -843,14 +908,31 @@
       locSel.value = locs.includes(prevLoc) ? prevLoc : '';
     }
 
+    const ff = folderSel ? folderSel.value : '';
     const fy = yearSel.value;
     const ft = tagSel.value;
     const fl = locSel ? locSel.value : '';
     const order = $('sort-order').value;
     const q = state.searchQuery;
 
+    // Update dynamic heading when viewing a specific folder or tag
+    const headEl = $('all-view-heading');
+    if (headEl) {
+      if (ff) {
+        const fo = getFolderById(ff);
+        headEl.innerHTML = fo
+          ? `<span class="folder-dot" style="background:${escapeHTML(fo.color)};display:inline-block;margin-right:0.4rem;"></span>${escapeHTML(fo.name)}`
+          : 'All Smrutis <span class="gu-sub">બધી સ્મૃતિઓ</span>';
+      } else if (ft) {
+        headEl.innerHTML = `${escapeHTML(ft)} <span class="gu-sub">across all folders</span>`;
+      } else {
+        headEl.innerHTML = 'All Smrutis <span class="gu-sub">બધી સ્મૃતિઓ</span>';
+      }
+    }
+
     let list = state.data.entries.filter((e) => {
       if (!matchesSearch(e, q)) return false;
+      if (ff && e.folderId !== ff) return false;
       if (fy && String(parseISO(e.date)?.y || '') !== fy) return false;
       if (ft && !(e.tags || []).includes(ft)) return false;
       if (fl && (e.location || '').trim() !== fl) return false;
@@ -859,6 +941,8 @@
 
     if (order === 'date-desc') list.sort((a, b) => (b.date || '0000').localeCompare(a.date || '0000'));
     else if (order === 'date-asc') list.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+    else if (order === 'modified-desc') list.sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+    else if (order === 'title-asc') list.sort((a, b) => (a.title || a.body || '').localeCompare(b.title || b.body || ''));
     else if (order === 'day-of-year') {
       list.sort((a, b) => (a.date || '9999-99-99').slice(5).localeCompare((b.date || '9999-99-99').slice(5)));
     }
@@ -884,12 +968,163 @@
     else list.forEach((e) => container.appendChild(renderCard(e, 'Needs date')));
   }
 
+  function renderStarredView() {
+    const q = state.searchQuery;
+    const list = state.data.entries
+      .filter((e) => Boolean(e.starred) && matchesSearch(e, q))
+      .sort((a, b) => (b.date || '0000').localeCompare(a.date || '0000'));
+    const container = $('starred-list');
+    if (!container) return;
+    container.innerHTML = '';
+    if (!list.length) renderEmpty(container, 'No starred smrutis yet. Tap ☆ on any smruti to star it!');
+    else list.forEach((e) => container.appendChild(renderCard(e)));
+  }
+
+  function renderTrashView() {
+    ensureCollections();
+    const container = $('trash-list');
+    if (!container) return;
+    container.innerHTML = '';
+    const list = state.data.trash;
+    if (!list.length) {
+      renderEmpty(container, 'Trash is empty! Deleted smrutis stay here for 30 days.');
+      return;
+    }
+    list.forEach((entry) => {
+      const card = document.createElement('article');
+      card.className = 'smruti-card';
+      const delDate = entry.deletedAt ? new Date(entry.deletedAt).toLocaleDateString() : '';
+      card.innerHTML = `
+        <div class="card-meta">
+          <span class="date-chip">${escapeHTML(formatDisplayDate(entry.date))}</span>
+          <span class="ago-chip">Deleted ${escapeHTML(delDate)}</span>
+        </div>
+        ${entry.title ? `<h4 class="card-title">${escapeHTML(entry.title)}</h4>` : ''}
+        <p class="card-body">${escapeHTML(entry.body || '')}</p>
+        <div class="trash-card-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-restore="${escapeHTML(entry.id)}">↩ Restore</button>
+          <button type="button" class="btn btn-danger btn-sm" data-purge="${escapeHTML(entry.id)}">Delete Forever</button>
+        </div>
+      `;
+      card.querySelector('[data-restore]').addEventListener('click', async () => {
+        const idx = state.data.trash.findIndex((t) => t.id === entry.id);
+        if (idx >= 0) {
+          const [restored] = state.data.trash.splice(idx, 1);
+          delete restored.deletedAt;
+          state.data.entries.push(restored);
+          await persistVault();
+          renderAll();
+          showToast('Smruti restored!');
+        }
+      });
+      card.querySelector('[data-purge]').addEventListener('click', async () => {
+        if (!confirm('Permanently delete this smruti? This cannot be undone.')) return;
+        state.data.trash = state.data.trash.filter((t) => t.id !== entry.id);
+        await persistVault();
+        renderAll();
+        showToast('Permanently deleted.');
+      });
+      container.appendChild(card);
+    });
+  }
+
+  function renderSidebarCollections() {
+    ensureCollections();
+    const pinnedEl = $('sidebar-pinned-list');
+    const foldersEl = $('sidebar-folders-list');
+    const tagsEl = $('sidebar-tags-list');
+    if (!pinnedEl || !foldersEl || !tagsEl) return;
+
+    // 1. Pinned section
+    pinnedEl.innerHTML = '';
+    if (!state.data.pinned.length) {
+      pinnedEl.innerHTML = '<div class="sidebar-empty">Tap + to pin folders or tags</div>';
+    } else {
+      state.data.pinned.forEach((pin) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sidebar-subitem';
+        if (pin.type === 'folder') {
+          const fo = getFolderById(pin.value);
+          if (!fo) return;
+          const cnt = state.data.entries.filter((e) => e.folderId === fo.id).length;
+          btn.innerHTML = `<span class="folder-dot" style="background:${escapeHTML(fo.color)};"></span><span>${escapeHTML(fo.name)}</span><span class="sidebar-subcount">${cnt}</span>`;
+          btn.addEventListener('click', () => {
+            if ($('filter-folder')) $('filter-folder').value = fo.id;
+            if ($('filter-tag')) $('filter-tag').value = '';
+            switchView('all');
+          });
+        } else {
+          const cnt = state.data.entries.filter((e) => (e.tags || []).includes(pin.value)).length;
+          btn.innerHTML = `<span>🏷</span><span>${escapeHTML(pin.value)}</span><span class="sidebar-subcount">${cnt}</span>`;
+          btn.addEventListener('click', () => {
+            if ($('filter-folder')) $('filter-folder').value = '';
+            if ($('filter-tag')) $('filter-tag').value = pin.value;
+            switchView('all');
+          });
+        }
+        pinnedEl.appendChild(btn);
+      });
+    }
+
+    // 2. Colored folders section
+    foldersEl.innerHTML = '';
+    if (!state.data.folders.length) {
+      foldersEl.innerHTML = '<div class="sidebar-empty">Tap + to create a folder</div>';
+    } else {
+      state.data.folders.forEach((fo) => {
+        const cnt = state.data.entries.filter((e) => e.folderId === fo.id).length;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sidebar-subitem';
+        btn.innerHTML = `<span class="folder-dot" style="background:${escapeHTML(fo.color)};"></span><span>${escapeHTML(fo.name)}</span><span class="sidebar-subcount">${cnt}</span>`;
+        btn.addEventListener('click', () => {
+          if ($('filter-folder')) $('filter-folder').value = fo.id;
+          if ($('filter-tag')) $('filter-tag').value = '';
+          switchView('all');
+        });
+        foldersEl.appendChild(btn);
+      });
+    }
+
+    // 3. Global cross-folder tags cloud
+    const allTags = [...new Set(state.data.entries.flatMap((e) => e.tags || []))].sort();
+    tagsEl.innerHTML = '';
+    if (!allTags.length) {
+      tagsEl.innerHTML = '<div class="sidebar-empty">No tags yet</div>';
+    } else {
+      allTags.slice(0, 18).forEach((tag) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'sidebar-tag-chip';
+        chip.textContent = tag;
+        chip.addEventListener('click', () => {
+          if ($('filter-folder')) $('filter-folder').value = '';
+          if ($('filter-tag')) $('filter-tag').value = tag;
+          switchView('all');
+        });
+        tagsEl.appendChild(chip);
+      });
+    }
+
+    // Update Starred & Trash sidebar badges
+    const starCnt = state.data.entries.filter((e) => Boolean(e.starred)).length;
+    const bs = $('badge-starred');
+    if (bs) { bs.textContent = String(starCnt); bs.classList.toggle('hidden', starCnt === 0); }
+    const trashCnt = state.data.trash.length;
+    const bt = $('badge-trash');
+    if (bt) { bt.textContent = String(trashCnt); bt.classList.toggle('hidden', trashCnt === 0); }
+  }
+
   function renderAll() {
     updateBadges();
+    renderSidebarCollections();
     renderTodayView();
     if (state.currentView === 'calendar') renderCalendarView();
     if (state.currentView === 'day-of-month') renderDayOfMonthView();
     if (state.currentView === 'all') renderAllListView();
+    if (state.currentView === 'starred') renderStarredView();
+    if (state.currentView === 'trash') renderTrashView();
     if (state.currentView === 'nodate') renderNoDateView();
     if (state.currentView === 'import') { populateLocationHelpers(); updateBatchLocationSubtitle(); }
     if (state.currentView === 'settings') populateExportYears();
@@ -1046,10 +1281,22 @@
     if (isStarredEntry(entry)) { starsEl.textContent = '★ Special Labh'; starsEl.classList.remove('hidden'); }
     else { starsEl.classList.add('hidden'); }
 
+    const vStarBtn = $('viewer-star-btn');
+    if (vStarBtn) {
+      vStarBtn.classList.toggle('active', Boolean(entry.starred));
+      vStarBtn.textContent = entry.starred ? '★' : '☆';
+      vStarBtn.classList.toggle('hidden', readOnly || !entry.id);
+    }
+
     const showTitle = entry.title && entry.title.trim() !== (entry.body || '').trim();
     $('viewer-title').textContent = showTitle ? entry.title : '';
     $('viewer-title').classList.toggle('hidden', !showTitle);
-    $('viewer-text').textContent = entry.body || '';
+    const vText = $('viewer-text');
+    if (entry.bodyHtml) {
+      vText.innerHTML = entry.bodyHtml;
+    } else {
+      vText.textContent = entry.body || '';
+    }
 
     const qEl = $('viewer-quote');
     if (entry.quote) { qEl.textContent = `“${entry.quote}”`; qEl.classList.remove('hidden'); }
@@ -1069,16 +1316,50 @@
 
     const bottom = $('viewer-bottom-meta');
     bottom.innerHTML = '';
+    const vFolder = getFolderById(entry.folderId);
+    if (vFolder) {
+      bottom.innerHTML += `<span class="folder-badge"><span class="folder-dot" style="background:${escapeHTML(vFolder.color)};"></span>${escapeHTML(vFolder.name)}</span>`;
+    }
     if (entry.location) {
       bottom.innerHTML += `<span class="viewer-loc-pill">📍 ${escapeHTML(entry.location)}</span>`;
     }
     (entry.tags || entry.autoTags || []).forEach((t) => {
       bottom.innerHTML += `<span class="tag-pill">${escapeHTML(t)}</span>`;
     });
-    bottom.classList.toggle('hidden', !entry.location && !(entry.tags?.length || entry.autoTags?.length));
+    bottom.classList.toggle('hidden', !vFolder && !entry.location && !(entry.tags?.length || entry.autoTags?.length));
 
     $('viewer-edit-btn').classList.toggle('hidden', readOnly || !entry.id);
     $('view-smruti-modal').classList.remove('hidden');
+  }
+
+  function populateModalFolderSelect(selectedId = '') {
+    const sel = $('entry-folder');
+    if (!sel) return;
+    ensureCollections();
+    sel.innerHTML = '<option value="">No Folder</option>' +
+      state.data.folders.map((f) => `<option value="${escapeHTML(f.id)}">${escapeHTML(f.name)}</option>`).join('');
+    sel.value = state.data.folders.some((f) => f.id === selectedId) ? selectedId : '';
+  }
+
+  function syncEditorPlainTextAndStats() {
+    const editor = $('entry-editor');
+    const hidden = $('entry-body');
+    if (!editor || !hidden) return;
+    const text = (editor.innerText || '').replace(/\u00A0/g, ' ').trim();
+    hidden.value = text;
+    const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+    const mins = Math.max(1, Math.ceil(words / 180));
+    const wc = $('editor-word-count');
+    if (wc) wc.textContent = `${words} word${words === 1 ? '' : 's'} • ~${mins} min read`;
+  }
+
+  function setModalStarUI(on) {
+    $('entry-starred').value = on ? '1' : '0';
+    const b = $('btn-modal-star');
+    if (b) {
+      b.classList.toggle('active', on);
+      b.textContent = on ? '★' : '☆';
+    }
   }
 
   function openNewModal(defaultDate = toTodayISO()) {
@@ -1088,11 +1369,17 @@
     $('entry-location').value = '';
     $('entry-title').value = '';
     $('entry-body').value = '';
+    $('entry-editor').innerHTML = '';
     $('entry-quote').value = '';
     $('entry-tags').value = '#લાભ';
+    setModalStarUI(false);
+    populateModalFolderSelect('');
+    $('editor-autosave-status').classList.add('hidden');
+    $('slash-menu').classList.add('hidden');
     state.modalPhotos = [];
     renderModalPhotos();
     populateLocationHelpers();
+    syncEditorPlainTextAndStats();
     $('btn-delete-entry').classList.add('hidden');
     $('smruti-modal').classList.remove('hidden');
   }
@@ -1106,11 +1393,25 @@
     $('entry-location').value = entry.location || '';
     $('entry-title').value = entry.title || '';
     $('entry-body').value = entry.body || '';
+    const ed = $('entry-editor');
+    if (entry.bodyHtml) ed.innerHTML = entry.bodyHtml;
+    else ed.innerHTML = escapeHTML(entry.body || '').replace(/\n/g, '<br/>');
     $('entry-quote').value = entry.quote || '';
     $('entry-tags').value = (entry.tags || []).join(', ');
+    setModalStarUI(Boolean(entry.starred));
+    populateModalFolderSelect(entry.folderId || '');
+    $('editor-autosave-status').classList.add('hidden');
+    $('slash-menu').classList.add('hidden');
     state.modalPhotos = [...(entry.photos || [])];
     renderModalPhotos();
     populateLocationHelpers();
+    syncEditorPlainTextAndStats();
+    const tsEl = $('editor-timestamps');
+    if (tsEl) {
+      const cStr = entry.createdAt ? new Date(entry.createdAt).toLocaleDateString() : '';
+      const uStr = entry.updatedAt ? new Date(entry.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+      tsEl.textContent = [cStr ? `Created ${cStr}` : '', uStr ? `Edited ${uStr}` : ''].filter(Boolean).join(' • ');
+    }
     $('btn-delete-entry').classList.remove('hidden');
     $('smruti-modal').classList.remove('hidden');
   }
@@ -1563,6 +1864,69 @@
   }
 
   // ---------- Smart AI OCR (Gemini Vision — near-100% Gujarati + English + Gujlish) ----------
+  let cachedGeminiModel = null;
+  const DEFAULT_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+
+  async function discoverGeminiFlashModels(apiKey) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+      );
+      if (!res.ok) return [];
+      const data = await res.json();
+      const models = (data.models || [])
+        .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map((m) => (m.name || '').replace(/^models\//, ''))
+        .filter((n) => n.includes('gemini') && n.includes('flash') && !/tts|image|embedding|live|audio|thinking/i.test(n));
+      // Prefer flash-lite / newest version first
+      return models.sort((a, b) => {
+        const score = (n) => (n.includes('flash-lite') ? 2 : 1);
+        if (b.localeCompare(a) !== 0) return b.localeCompare(a);
+        return score(b) - score(a);
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  async function callGeminiApi(apiKey, payload) {
+    const candidates = cachedGeminiModel
+      ? [cachedGeminiModel, ...DEFAULT_GEMINI_MODELS.filter((m) => m !== cachedGeminiModel)]
+      : [...DEFAULT_GEMINI_MODELS];
+    let lastRes = null;
+
+    const tryModels = async (list) => {
+      for (const model of list) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }
+        );
+        if (res.status === 404) {
+          lastRes = res;
+          continue;
+        }
+        if (res.ok) cachedGeminiModel = model;
+        return res;
+      }
+      return null;
+    };
+
+    let res = await tryModels(candidates);
+    if (res) return res;
+
+    // Auto-discover active Flash models if defaults returned 404
+    const discovered = (await discoverGeminiFlashModels(apiKey)).filter((m) => !candidates.includes(m));
+    if (discovered.length) {
+      res = await tryModels(discovered.slice(0, 4));
+      if (res) return res;
+    }
+    return lastRes;
+  }
+
   async function runPdfGeminiOCR() {
     const file = state.lastPdfFile;
     if (!file) return showStatus('First load a PDF file (upload or Fetch from Drive).');
@@ -1625,21 +1989,17 @@
         let attempts = 0;
         while (attempts < 3) {
           attempts++;
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{
-                  parts: [
-                    { text: OCR_PROMPT },
-                    { inline_data: { mime_type: 'image/jpeg', data: base64Img } },
-                  ],
-                }],
-              }),
-            }
-          );
+          const res = await callGeminiApi(apiKey, {
+            contents: [{
+              parts: [
+                { text: OCR_PROMPT },
+                { inline_data: { mime_type: 'image/jpeg', data: base64Img } },
+              ],
+            }],
+          });
+          if (!res) {
+            throw new Error('No available Gemini Flash model found for this API key.');
+          }
           if (res.status === 429 && attempts < 3) {
             progLabel.textContent = `Rate limit pause — retrying page ${p} / ${total}...`;
             await new Promise((r) => setTimeout(r, 4000));
@@ -2311,8 +2671,252 @@
     });
 
     // All list filters
-    ['filter-year', 'filter-tag', 'filter-location', 'sort-order'].forEach((id) => {
-      $(id).addEventListener('change', renderAllListView);
+    ['filter-folder', 'filter-year', 'filter-tag', 'filter-location', 'sort-order'].forEach((id) => {
+      $(id)?.addEventListener('change', renderAllListView);
+    });
+
+    // Global ⌘K / Ctrl+K quick search shortcut
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        $('global-search')?.focus();
+        $('global-search')?.select();
+      }
+    });
+
+    // Colored Folders Modal
+    let pickedFolderColor = '#c26d1f';
+    $('btn-new-folder').addEventListener('click', () => {
+      $('folder-name-input').value = '';
+      $('folder-modal').classList.remove('hidden');
+      setTimeout(() => $('folder-name-input').focus(), 40);
+    });
+    document.querySelectorAll('.folder-swatch').forEach((sw) => {
+      sw.addEventListener('click', () => {
+        pickedFolderColor = sw.dataset.fcolor;
+        document.querySelectorAll('.folder-swatch').forEach((x) => x.classList.remove('active'));
+        sw.classList.add('active');
+      });
+    });
+    $('folder-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = $('folder-name-input').value.trim();
+      if (!name) return;
+      ensureCollections();
+      const newFolder = { id: 'fld_' + Date.now().toString(36), name, color: pickedFolderColor };
+      state.data.folders.push(newFolder);
+      await persistVault();
+      $('folder-modal').classList.add('hidden');
+      populateModalFolderSelect(newFolder.id);
+      renderAll();
+      showToast(`Folder "${name}" created!`);
+    });
+
+    // Pin Picker Modal (Folders & Global Tags)
+    $('btn-add-pin').addEventListener('click', () => {
+      ensureCollections();
+      const wrap = $('pin-picker-list');
+      wrap.innerHTML = '';
+      const allTags = [...new Set(state.data.entries.flatMap((e) => e.tags || []))].sort();
+      const candidates = [
+        ...state.data.folders.map((f) => ({ type: 'folder', value: f.id, label: f.name, color: f.color })),
+        ...allTags.map((t) => ({ type: 'tag', value: t, label: t, color: '' })),
+      ];
+      if (!candidates.length) {
+        wrap.innerHTML = '<div class="empty-state">Create a folder or add tags first, then pin them here!</div>';
+      } else {
+        candidates.forEach((c) => {
+          const isPinned = state.data.pinned.some((p) => p.type === c.type && p.value === c.value);
+          const row = document.createElement('div');
+          row.className = 'pin-option-row';
+          row.innerHTML = `
+            <span style="display:flex;align-items:center;gap:0.45rem;">
+              ${c.type === 'folder' ? `<span class="folder-dot" style="background:${escapeHTML(c.color)};"></span>` : '<span>🏷</span>'}
+              <strong>${escapeHTML(c.label)}</strong>
+            </span>
+            <button type="button" class="btn ${isPinned ? 'btn-secondary' : 'btn-ghost'} btn-sm">${isPinned ? '📌 Pinned' : 'Pin'}</button>
+          `;
+          row.querySelector('button').addEventListener('click', async () => {
+            const idx = state.data.pinned.findIndex((p) => p.type === c.type && p.value === c.value);
+            if (idx >= 0) state.data.pinned.splice(idx, 1);
+            else state.data.pinned.push({ type: c.type, value: c.value });
+            await persistVault();
+            renderSidebarCollections();
+            const nowPinned = idx < 0;
+            const b = row.querySelector('button');
+            b.className = `btn ${nowPinned ? 'btn-secondary' : 'btn-ghost'} btn-sm`;
+            b.textContent = nowPinned ? '📌 Pinned' : 'Pin';
+          });
+          wrap.appendChild(row);
+        });
+      }
+      $('pin-modal').classList.remove('hidden');
+    });
+
+    // Trash Bin empty button
+    $('btn-empty-trash').addEventListener('click', async () => {
+      ensureCollections();
+      if (!state.data.trash.length) return showToast('Trash is already empty.');
+      if (!confirm(`Permanently delete all ${state.data.trash.length} item(s) in Trash?`)) return;
+      state.data.trash = [];
+      await persistVault();
+      renderAll();
+      showToast('Trash emptied.');
+    });
+
+    // Modal & Viewer star toggles
+    $('btn-modal-star').addEventListener('click', () => {
+      setModalStarUI($('entry-starred').value !== '1');
+    });
+    $('viewer-star-btn').addEventListener('click', async () => {
+      const e = state.viewerEntry;
+      if (!e?.id) return;
+      e.starred = !e.starred;
+      $('viewer-star-btn').classList.toggle('active', e.starred);
+      $('viewer-star-btn').textContent = e.starred ? '★' : '☆';
+      await persistVault();
+      renderAll();
+      showToast(e.starred ? 'Added to Starred!' : 'Removed from Starred.');
+    });
+
+    // Rich Editor: / Slash Command Menu, Formatting Toolbar, Text Color Dots, Word Count & Auto-Save
+    const editor = $('entry-editor');
+    const slashMenu = $('slash-menu');
+    let autoSaveTimer = null;
+
+    function applySlashCommand(cmd) {
+      editor.focus();
+      // Remove trailing "/" if user opened menu by typing slash
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount) {
+        const range = sel.getRangeAt(0);
+        const node = range.startContainer;
+        if (node.nodeType === 3 && node.textContent.endsWith('/') && range.startOffset === node.textContent.length) {
+          node.textContent = node.textContent.slice(0, -1);
+          range.setStart(node, node.textContent.length);
+          range.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      }
+      if (cmd === 'h1') document.execCommand('formatBlock', false, 'H1');
+      else if (cmd === 'h2') document.execCommand('formatBlock', false, 'H2');
+      else if (cmd === 'h3') document.execCommand('formatBlock', false, 'H3');
+      else if (cmd === 'p') document.execCommand('formatBlock', false, 'P');
+      else if (cmd === 'undo') document.execCommand('undo');
+      else if (cmd === 'redo') document.execCommand('redo');
+      else if (cmd === 'bold') document.execCommand('bold');
+      else if (cmd === 'italic') document.execCommand('italic');
+      else if (cmd === 'underline') document.execCommand('underline');
+      else if (cmd === 'strike') document.execCommand('strikeThrough');
+      else if (cmd === 'alignLeft') document.execCommand('justifyLeft');
+      else if (cmd === 'alignCenter') document.execCommand('justifyCenter');
+      else if (cmd === 'alignRight') document.execCommand('justifyRight');
+      else if (cmd === 'ul') document.execCommand('insertUnorderedList');
+      else if (cmd === 'ol') document.execCommand('insertOrderedList');
+      else if (cmd === 'quote') document.execCommand('formatBlock', false, 'BLOCKQUOTE');
+      else if (cmd === 'hr') document.execCommand('insertHorizontalRule');
+      else if (cmd === 'todo') document.execCommand('insertHTML', false, '<div>☐ </div>');
+      else if (cmd === 'toggle') {
+        document.execCommand('insertHTML', false, '<details open><summary>Section Title</summary><div>Write details here...</div></details><p><br></p>');
+      } else if (cmd === 'toggleH1') {
+        document.execCommand('insertHTML', false, '<details open><summary style="font-size:1.25rem;font-weight:700;">Heading 1</summary><div>Content inside heading...</div></details><p><br></p>');
+      } else if (cmd === 'toggleH2') {
+        document.execCommand('insertHTML', false, '<details open><summary style="font-size:1.08rem;font-weight:700;">Heading 2</summary><div>Content inside heading...</div></details><p><br></p>');
+      } else if (cmd === 'callout') {
+        document.execCommand('insertHTML', false, '<div class="smruti-callout"><span>💡</span><div>Highlight text here...</div></div><p><br></p>');
+      } else if (cmd === 'code') {
+        document.execCommand('insertHTML', false, '<pre class="smruti-code">code snippet...</pre><p><br></p>');
+      } else if (cmd === 'table') {
+        document.execCommand('insertHTML', false, '<table class="smruti-table"><tr><th>Heading 1</th><th>Heading 2</th></tr><tr><td>Item</td><td>Details</td></tr><tr><td>Item</td><td>Details</td></tr></table><p><br></p>');
+      } else if (cmd === 'date') {
+        document.execCommand('insertText', false, formatDisplayDate(toTodayISO()) + ' ');
+      } else if (cmd === 'timestamp') {
+        const nowStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        document.execCommand('insertText', false, `${formatDisplayDate(toTodayISO())} · ${nowStr} `);
+      } else if (cmd === 'bgPurple') {
+        document.execCommand('hiliteColor', false, '#e9d5ff');
+      } else if (cmd === 'bgPink') {
+        document.execCommand('hiliteColor', false, '#fbcfe8');
+      } else if (cmd === 'bgRed') {
+        document.execCommand('hiliteColor', false, '#fecaca');
+      }
+      slashMenu.classList.add('hidden');
+      syncEditorPlainTextAndStats();
+    }
+
+    editor.addEventListener('input', () => {
+      syncEditorPlainTextAndStats();
+      // Detect "/" typed at end of current text node
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount) {
+        const node = sel.getRangeAt(0).startContainer;
+        const txt = node.nodeType === 3 ? node.textContent.slice(0, sel.getRangeAt(0).startOffset) : '';
+        if (txt === '/' || /\s\/$/.test(txt)) {
+          slashMenu.classList.remove('hidden');
+        } else {
+          slashMenu.classList.add('hidden');
+        }
+      }
+      // Auto-save for existing entries after 1.5s of idle typing
+      const activeId = $('entry-id').value;
+      if (activeId) {
+        clearTimeout(autoSaveTimer);
+        $('editor-autosave-status').textContent = 'Saving…';
+        $('editor-autosave-status').classList.remove('hidden');
+        autoSaveTimer = setTimeout(async () => {
+          const entry = state.data.entries.find((x) => x.id === activeId);
+          if (!entry) return;
+          syncEditorPlainTextAndStats();
+          entry.body = $('entry-body').value.trim() || entry.body;
+          entry.bodyHtml = editor.innerHTML;
+          entry.title = $('entry-title').value.trim();
+          entry.folderId = $('entry-folder').value || '';
+          entry.starred = $('entry-starred').value === '1';
+          entry.updatedAt = new Date().toISOString();
+          await persistVault();
+          $('editor-autosave-status').textContent = 'Saved ✓';
+        }, 1500);
+      }
+    });
+
+    editor.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !slashMenu.classList.contains('hidden')) {
+        e.preventDefault();
+        slashMenu.classList.add('hidden');
+      }
+    });
+
+    $('btn-open-slash').addEventListener('click', () => {
+      slashMenu.classList.toggle('hidden');
+      editor.focus();
+    });
+    document.querySelectorAll('#slash-menu .slash-item').forEach((btn) => {
+      btn.addEventListener('click', () => applySlashCommand(btn.dataset.slash));
+    });
+    document.querySelectorAll('.editor-toolbar [data-fmt]').forEach((btn) => {
+      btn.addEventListener('click', () => applySlashCommand(btn.dataset.fmt));
+    });
+    document.querySelectorAll('.editor-toolbar [data-color]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        editor.focus();
+        const col = btn.dataset.color;
+        if (col === 'clear') document.execCommand('removeFormat');
+        else document.execCommand('foreColor', false, col);
+        syncEditorPlainTextAndStats();
+      });
+    });
+    document.querySelectorAll('.editor-toolbar [data-bg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        editor.focus();
+        document.execCommand('hiliteColor', false, btn.dataset.bg);
+        syncEditorPlainTextAndStats();
+      });
+    });
+    $('editor-font-size')?.addEventListener('change', (e) => {
+      editor.focus();
+      document.execCommand('fontSize', false, e.target.value);
+      syncEditorPlainTextAndStats();
     });
 
     // Bulk select & delete in All Smrutis
@@ -2351,12 +2955,13 @@
     $('btn-bulk-delete').addEventListener('click', async () => {
       const count = state.bulkSelected.size;
       if (!count) return showToast('Select at least one smruti to delete.');
-      if (!confirm(`Delete ${count} selected smruti(s)? (Your password & other smrutis stay untouched.)`)) return;
-      state.data.entries = state.data.entries.filter((e) => !state.bulkSelected.has(e.id));
+      if (!confirm(`Move ${count} selected smruti(s) to Trash? (Recoverable for 30 days!)`)) return;
+      const toTrash = state.data.entries.filter((e) => state.bulkSelected.has(e.id));
+      moveEntriesToTrash(toTrash);
       state.bulkSelected.clear();
       await persistVault();
       renderAll();
-      showToast(`Deleted ${count} smruti(s)!`);
+      showToast(`Moved ${count} smruti(s) to Trash.`);
     });
 
     // Gujarati + English OCR buttons
@@ -2367,6 +2972,12 @@
       state.data.settings.geminiApiKey = e.target.value.trim();
       await persistVault();
       showToast('Gemini API key saved (encrypted in your vault).');
+    });
+    $('gemini-api-key')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runPdfGeminiOCR();
+      }
     });
 
     // GPS location button
@@ -2415,7 +3026,9 @@
         .filter(Boolean)
         .map((t) => (t.startsWith('#') ? t : `#${t}`));
 
+      syncEditorPlainTextAndStats();
       const rawBody = $('entry-body').value.trim();
+      const bodyHtml = $('entry-editor').innerHTML.trim();
       if (!rawBody && !state.modalPhotos.length) {
         return showToast('Write a smruti note or add at least one photo.');
       }
@@ -2423,9 +3036,12 @@
       const payload = {
         id: id || generateId(),
         date: $('entry-date').value || '',
+        folderId: $('entry-folder').value || '',
+        starred: $('entry-starred').value === '1',
         location: $('entry-location').value.trim(),
         title: $('entry-title').value.trim(),
         body: rawBody || '📷 Photo memory',
+        bodyHtml: rawBody ? bodyHtml : '',
         quote: $('entry-quote').value.trim(),
         tags,
         photos: [...state.modalPhotos],
@@ -2449,15 +3065,16 @@
       showToast(id ? 'Smruti updated!' : 'Smruti saved securely!');
     });
 
-    // Delete entry
+    // Delete entry (moves to 30-day Trash Bin)
     $('btn-delete-entry').addEventListener('click', async () => {
       const id = $('entry-id').value;
-      if (!id || !confirm('Delete this smruti?')) return;
-      state.data.entries = state.data.entries.filter((e) => e.id !== id);
+      const target = state.data.entries.find((e) => e.id === id);
+      if (!id || !target || !confirm('Move this smruti to Trash? (You can restore it within 30 days.)')) return;
+      moveEntriesToTrash([target]);
       await persistVault();
       $('smruti-modal').classList.add('hidden');
       renderAll();
-      showToast('Smruti deleted.');
+      showToast('Moved to Trash (recoverable for 30 days).');
     });
 
     // PDF / Text Importer
@@ -2750,7 +3367,7 @@
     });
   }
 
-  // ---------- Live Voice Typing (Gujarati / English / Hindi) ----------
+  // ---------- Live Voice Typing + iPhone/iPad Gemini Audio Fallback ----------
   function showVoiceNotice(msg, isError = false) {
     const bar = $('voice-live-bar');
     const txt = $('voice-status-text');
@@ -2759,16 +3376,156 @@
     txt.textContent = msg;
   }
 
-  function startVoiceTyping() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
+  function isIOSDevice() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result || '').split(',')[1] || '');
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function transcribeAudioWithGemini(blob, lang) {
+    const apiKey = (state.data.settings?.geminiApiKey || $('gemini-api-key')?.value || '').trim();
+    if (!apiKey) {
+      throw new Error('Add your free Gemini API key once in PDF / Text Import → ✨ Smart AI OCR (Gemini) to use voice on iPhone/iPad.');
+    }
+    const base64Audio = await blobToBase64(blob);
+    const mimeType = (blob.type || 'audio/mp4').split(';')[0];
+    const langHint =
+      lang === 'gu-IN' ? 'Gujarati (ગુજરાતી script). Keep any English words as English.' :
+      lang === 'hi-IN' ? 'Hindi (Devanagari script). Keep any English words as English.' :
+      'English (keep any Gujarati words in Gujarati script if spoken).';
+
+    const res = await callGeminiApi(apiKey, {
+      contents: [{
+        parts: [
+          { text: `Transcribe this voice diary note verbatim in ${langHint} Output ONLY the transcribed text, no quotes or extra comments.` },
+          { inline_data: { mime_type: mimeType, data: base64Audio } },
+        ],
+      }],
+    });
+    if (!res || !res.ok) {
+      throw new Error(`Gemini voice transcription error (${res?.status || 'no model'}). Check your API key.`);
+    }
+    const json = await res.json();
+    return (json.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+  }
+
+  async function startGeminiAudioRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      showVoiceNotice('Microphone recording is not supported in this browser.', true);
+      return;
+    }
+    const apiKey = (state.data.settings?.geminiApiKey || $('gemini-api-key')?.value || '').trim();
+    if (!apiKey) {
       showVoiceNotice(
-        'Voice typing is not supported in this browser/preview pane. Open http://127.0.0.1:8765/ in Google Chrome, Edge, or Safari to use 🎤 live voice typing.',
+        'On iPhone/iPad, paste your free Gemini API key once in PDF / Text Import → ✨ Smart AI OCR (Gemini), then tap 🎤 Speak for Gujarati + English voice!',
         true
       );
       return;
     }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredTypes = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+      const chosenType = preferredTypes.find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+      const recorder = chosenType ? new MediaRecorder(stream, { mimeType: chosenType }) : new MediaRecorder(stream);
+
+      state.audioChunks = [];
+      state.audioSeconds = 0;
+      state.mediaRecorder = recorder;
+      state.isListening = true;
+
+      const textarea = $('entry-body');
+      const lang = $('voice-lang').value || 'gu-IN';
+
+      $('btn-voice-toggle').classList.add('listening');
+      $('btn-voice-toggle').textContent = '⏹ Stop';
+      showVoiceNotice(`Recording (${lang}) 0:00 — speak, then tap ⏹ Stop`, false);
+
+      clearInterval(state.audioTimer);
+      state.audioTimer = setInterval(() => {
+        state.audioSeconds++;
+        const m = Math.floor(state.audioSeconds / 60);
+        const s = String(state.audioSeconds % 60).padStart(2, '0');
+        showVoiceNotice(`Recording (${lang}) ${m}:${s} — speak, then tap ⏹ Stop`, false);
+      }, 1000);
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) state.audioChunks.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        clearInterval(state.audioTimer);
+        state.audioTimer = null;
+        stream.getTracks().forEach((tr) => tr.stop());
+        state.isListening = false;
+        state.mediaRecorder = null;
+        $('btn-voice-toggle').classList.remove('listening');
+        $('btn-voice-toggle').textContent = '🎤 Speak';
+
+        if (!state.audioChunks.length) {
+          $('voice-live-bar').classList.add('hidden');
+          return;
+        }
+        const blob = new Blob(state.audioChunks, { type: recorder.mimeType || 'audio/mp4' });
+        state.audioChunks = [];
+        try {
+          showVoiceNotice(`✨ Transcribing ${lang === 'gu-IN' ? 'Gujarati' : lang} voice with Gemini…`, false);
+          const transcript = await transcribeAudioWithGemini(blob, lang);
+          if (transcript) {
+            const ed = $('entry-editor');
+            if (ed) {
+              const cur = ed.innerText.trim();
+              const sep = cur ? ' ' : '';
+              ed.innerHTML = (ed.innerHTML ? ed.innerHTML + sep : '') + escapeHTML(transcript);
+              syncEditorPlainTextAndStats();
+            } else {
+              const sep = textarea.value && !textarea.value.endsWith(' ') && !textarea.value.endsWith('\n') ? ' ' : '';
+              textarea.value += sep + transcript;
+            }
+            showToast('Voice transcribed cleanly!');
+            $('voice-live-bar').classList.add('hidden');
+          } else {
+            showVoiceNotice('No speech detected — please try again.', true);
+          }
+        } catch (err) {
+          showVoiceNotice(err.message || 'Voice transcription failed.', true);
+        }
+      };
+
+      recorder.start();
+    } catch (err) {
+      clearInterval(state.audioTimer);
+      state.isListening = false;
+      state.mediaRecorder = null;
+      $('btn-voice-toggle').classList.remove('listening');
+      $('btn-voice-toggle').textContent = '🎤 Speak';
+      showVoiceNotice(
+        err.name === 'NotAllowedError'
+          ? 'Microphone permission denied. Allow mic access in iPhone/iPad Settings → Safari → Microphone.'
+          : `Could not start recording: ${err.message || err}`,
+        true
+      );
+    }
+  }
+
+  function startVoiceTyping() {
     if (state.isListening) return;
+
+    const hasGeminiKey = Boolean((state.data.settings?.geminiApiKey || $('gemini-api-key')?.value || '').trim());
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    // On iPhone/iPad OR when SpeechRecognition isn't available, use Gemini Audio Recorder (reliable Gujarati!)
+    if (isIOSDevice() || !SR || (hasGeminiKey && isIOSDevice())) {
+      startGeminiAudioRecording();
+      return;
+    }
 
     const textarea = $('entry-body');
     const lang = $('voice-lang').value || 'gu-IN';
@@ -2800,6 +3557,12 @@
       }
       const combined = (finalChunk + interimChunk).replace(/\s{2,}/g, ' ').trimStart();
       textarea.value = state.voiceBaseText + combined;
+      const ed = $('entry-editor');
+      if (ed) {
+        ed.innerText = textarea.value;
+        ed.scrollTop = ed.scrollHeight;
+        syncEditorPlainTextAndStats();
+      }
       textarea.scrollTop = textarea.scrollHeight;
       if (interimChunk.trim()) {
         showVoiceNotice(`Hearing: "${interimChunk.trim()}"`, false);
@@ -2810,11 +3573,16 @@
 
     rec.onerror = (event) => {
       gotError = true;
+      if (hasGeminiKey && (event.error === 'service-not-allowed' || event.error === 'network')) {
+        stopVoiceTyping();
+        startGeminiAudioRecording();
+        return;
+      }
       const errMap = {
-        'not-allowed': 'Microphone blocked. Allow mic permission in browser settings (or open http://127.0.0.1:8765/ in Chrome/Safari).',
-        'service-not-allowed': 'Speech service blocked in this preview pane. Open http://127.0.0.1:8765/ in Chrome, Edge, or Safari.',
+        'not-allowed': 'Microphone blocked. Allow mic permission in browser settings.',
+        'service-not-allowed': 'Speech service blocked in this browser. Add a free Gemini key in PDF / Text Import to use voice anywhere.',
         'audio-capture': 'No microphone found. Check your mic connection and system privacy settings.',
-        'network': 'Speech recognition needs an internet connection (Chrome/Safari sends audio to its speech engine).',
+        'network': 'Speech recognition needs internet.',
         'no-speech': 'No speech detected — tap 🎤 Speak and talk closer to the mic.',
       };
       const friendly = errMap[event.error] || `Voice error: ${event.error}`;
@@ -2836,8 +3604,12 @@
     try {
       rec.start();
     } catch (err) {
+      if (hasGeminiKey) {
+        startGeminiAudioRecording();
+        return;
+      }
       gotError = true;
-      showVoiceNotice(`Could not start microphone: ${err.message || err}. Try opening http://127.0.0.1:8765/ in Chrome or Safari.`, true);
+      showVoiceNotice(`Could not start microphone: ${err.message || err}.`, true);
       state.isListening = false;
       state.recognition = null;
       $('btn-voice-toggle').classList.remove('listening');
@@ -2846,9 +3618,15 @@
   }
 
   function stopVoiceTyping() {
+    if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+      try { state.mediaRecorder.stop(); } catch {}
+      return;
+    }
     if (state.recognition) {
       try { state.recognition.stop(); } catch {}
     }
+    clearInterval(state.audioTimer);
+    state.audioTimer = null;
     state.isListening = false;
     state.recognition = null;
     $('btn-voice-toggle').classList.remove('listening');
