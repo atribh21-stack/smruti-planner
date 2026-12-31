@@ -543,7 +543,7 @@
 
   // ---------- Rendering ----------
   function isStarredEntry(entry) {
-    return (entry.title || '').includes('★') || (entry.tags || []).includes('#ખાસ');
+    return Boolean(entry.starred) || (entry.title || '').includes('★') || (entry.tags || []).includes('#ખાસ');
   }
 
   function matchesTodayFilter(entry) {
@@ -854,11 +854,46 @@
     const starredCount = state.data.entries.filter(isStarredEntry).length;
     const yearsSet = new Set(state.data.entries.map((e) => parseISO(e.date)?.y).filter(Boolean));
     $('stats-row').innerHTML = `
-      <div class="stat-card"><div class="stat-num">${state.data.entries.length}</div><div class="stat-label">Total Smrutis</div></div>
-      <div class="stat-card"><div class="stat-num">${starredCount}</div><div class="stat-label">★ Special Labh</div></div>
-      <div class="stat-card"><div class="stat-num">${yearsSet.size}</div><div class="stat-label">Years Covered</div></div>
-      <div class="stat-card"><div class="stat-num">${withPhotos}</div><div class="stat-label">With Photos</div></div>
+      <button type="button" class="stat-card stat-card-btn" data-stat="all" title="View all smrutis">
+        <div class="stat-num">${state.data.entries.length}</div><div class="stat-label">Total Smrutis →</div>
+      </button>
+      <button type="button" class="stat-card stat-card-btn" data-stat="star" title="View starred &amp; Special Labh smrutis">
+        <div class="stat-num">${starredCount}</div><div class="stat-label">★ Special Labh →</div>
+      </button>
+      <button type="button" class="stat-card stat-card-btn" data-stat="years" title="Browse smrutis by year">
+        <div class="stat-num">${yearsSet.size}</div><div class="stat-label">Years Covered →</div>
+      </button>
+      <button type="button" class="stat-card stat-card-btn" data-stat="photos" title="View smrutis with photos">
+        <div class="stat-num">${withPhotos}</div><div class="stat-label">With Photos →</div>
+      </button>
     `;
+    $('stats-row').querySelectorAll('.stat-card-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.stat;
+        state.photosOnly = false;
+        if (kind === 'star') {
+          switchView('starred');
+          return;
+        }
+        if ($('filter-folder')) $('filter-folder').value = '';
+        if ($('filter-year')) $('filter-year').value = '';
+        if ($('filter-tag')) $('filter-tag').value = '';
+        if ($('filter-location')) $('filter-location').value = '';
+        if (kind === 'photos') {
+          state.photosOnly = true;
+          switchView('all');
+          showToast(withPhotos ? `Showing ${withPhotos} smruti(s) with photos.` : 'No smrutis with photos yet.');
+          return;
+        }
+        if (kind === 'years') {
+          if ($('sort-order')) $('sort-order').value = 'date-desc';
+          switchView('all');
+          $('filter-year')?.focus();
+          return;
+        }
+        switchView('all');
+      });
+    });
 
     renderMonthBars();
 
@@ -1130,6 +1165,8 @@
         headEl.innerHTML = fo
           ? `<span class="folder-dot" style="background:${escapeHTML(fo.color)};display:inline-block;margin-right:0.4rem;"></span>${escapeHTML(fo.name)}`
           : 'All Smrutis <span class="gu-sub">બધી સ્મૃતિઓ</span>';
+      } else if (state.photosOnly) {
+        headEl.innerHTML = '📷 Smrutis With Photos <span class="gu-sub">ફોટા સાથેની સ્મૃતિઓ</span>';
       } else if (ft) {
         headEl.innerHTML = `${escapeHTML(ft)} <span class="gu-sub">across all folders</span>`;
       } else {
@@ -1139,6 +1176,7 @@
 
     let list = state.data.entries.filter((e) => {
       if (!matchesSearch(e, q)) return false;
+      if (state.photosOnly && !(e.photos && e.photos.length)) return false;
       if (ff && e.folderId !== ff) return false;
       if (fy && String(parseISO(e.date)?.y || '') !== fy) return false;
       if (ft && !(e.tags || []).includes(ft)) return false;
@@ -1178,7 +1216,7 @@
   function renderStarredView() {
     const q = state.searchQuery;
     const list = state.data.entries
-      .filter((e) => Boolean(e.starred) && matchesSearch(e, q))
+      .filter((e) => isStarredEntry(e) && matchesSearch(e, q))
       .sort((a, b) => (b.date || '0000').localeCompare(a.date || '0000'));
     const container = $('starred-list');
     if (!container) return;
@@ -1338,6 +1376,8 @@
   }
 
   function switchView(viewName) {
+    if (state.currentView === viewName && viewName !== 'all') return;
+    if (viewName !== 'all') state.photosOnly = false;
     state.currentView = viewName;
     document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
     const target = $(`view-${viewName}`);
@@ -2731,7 +2771,10 @@
 
     // Navigation
     document.querySelectorAll('.nav-item, .mobile-nav-item').forEach((btn) => {
-      btn.addEventListener('click', () => switchView(btn.dataset.view));
+      btn.addEventListener('click', () => {
+        state.photosOnly = false;
+        switchView(btn.dataset.view);
+      });
     });
 
     // Topbar & Lock
