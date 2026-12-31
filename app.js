@@ -680,8 +680,8 @@
     startDriveSyncInterval();
     if (!state.data.settings?.tourCompleted) {
       startGuideTour();
-    } else if (!openRandomMahimaPopup()) {
-      maybeShowDailyDarshanPopup();
+    } else {
+      openRandomMahimaPopup();
     }
   }
 
@@ -3433,7 +3433,7 @@
       const ft = $('filter-tag').value;
       const fl = $('filter-location').value;
       const q = state.searchQuery;
-      const list = state.data.entries.filter((e) => {
+      const list = getCategoryEntries().filter((e) => {
         if (!matchesSearch(e, q)) return false;
         if (fy && String(parseISO(e.date)?.y || '') !== fy) return false;
         if (ft && !(e.tags || []).includes(ft)) return false;
@@ -3445,6 +3445,25 @@
       else list.forEach((e) => state.bulkSelected.add(e.id));
       renderAllListView();
     });
+    const bulkMoveCategory = async (targetCat) => {
+      const count = state.bulkSelected.size;
+      if (!count) return showToast('Select at least one entry first.');
+      const now = new Date().toISOString();
+      let moved = 0;
+      state.data.entries.forEach((e) => {
+        if (state.bulkSelected.has(e.id)) {
+          e.category = targetCat;
+          e.updatedAt = now;
+          moved++;
+        }
+      });
+      state.bulkSelected.clear();
+      await persistVault();
+      renderAll();
+      showToast(`Moved ${moved} entry(s) to ${targetCat === 'prasang' ? '🚩 MSM Prasang' : '🪔 Smruti'}!`);
+    };
+    $('btn-bulk-move-smruti')?.addEventListener('click', () => bulkMoveCategory('smruti'));
+    $('btn-bulk-move-prasang')?.addEventListener('click', () => bulkMoveCategory('prasang'));
     $('btn-bulk-delete').addEventListener('click', async () => {
       const count = state.bulkSelected.size;
       if (!count) return showToast('Select at least one smruti to delete.');
@@ -4161,7 +4180,9 @@
 
   function getFilteredExportEntries() {
     const scope = $('export-scope').value || 'all';
+    const catScope = $('export-category')?.value || 'all';
     const list = state.data.entries.filter((e) => {
+      if (catScope !== 'all' && getEntryCategory(e) !== catScope) return false;
       if (scope === 'all') return true;
       if (scope === 'nodate') return !e.date;
       return String(parseISO(e.date)?.y || '') === scope;

@@ -440,6 +440,8 @@
             <span id="bulk-selected-label"><strong>0</strong> selected</span>
             <div class="missing-year-actions">
               <button type="button" id="btn-bulk-select-all" class="btn btn-ghost btn-sm">Select All Shown</button>
+              <button type="button" id="btn-bulk-move-smruti" class="btn btn-secondary btn-sm">→ 🪔 Smruti</button>
+              <button type="button" id="btn-bulk-move-prasang" class="btn btn-secondary btn-sm">→ 🚩 Prasang</button>
               <button type="button" id="btn-bulk-delete" class="btn btn-danger btn-sm">🗑 Delete Selected</button>
               <button type="button" id="btn-bulk-cancel" class="btn btn-ghost btn-sm">Done</button>
             </div>
@@ -716,6 +718,14 @@
             <div class="settings-card">
               <h3>📚 Export Smrutis (Year-wise / Book)</h3>
               <p class="muted">Export your memories cleanly sorted by date — for printing, sharing, or keeping an offline archive.</p>
+              <label class="field">
+                <span>Section / Book</span>
+                <select id="export-category" class="select-input" style="width:100%;">
+                  <option value="all">All Combined (Smruti + MSM Prasang)</option>
+                  <option value="smruti">🪔 Smruti Book only</option>
+                  <option value="prasang">🚩 MSM Vicharan Prasang Book only</option>
+                </select>
+              </label>
               <label class="field">
                 <span>Choose Year / Scope</span>
                 <select id="export-scope" class="select-input" style="width:100%;">
@@ -1299,6 +1309,6 @@
   <script src="storage.js?v=4"></script>
   <script src="dateParser.js?v=9"></script>
   <script src="searchEngine.js?v=1"></script>
-  <script src="app.js?v=37"></script>
+  <script src="app.js?v=38"></script>
 </body>
 </html>
