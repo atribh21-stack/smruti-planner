@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=16" />
   <!-- PDF.js for client-side PDF text extraction (runs locally in browser, no upload to any server) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <!-- JSZip for client-side Word (.docx) text extraction (preserves full Gujarati Unicode) -->
@@ -153,6 +153,13 @@
         + New Smruti
       </button>
 
+      <!-- 3-Way Section Switcher: All / Smruti / MSM Vicharan Prasangs -->
+      <div class="cat-switcher" id="cat-switcher" role="tablist" aria-label="Section filter">
+        <button type="button" class="cat-pill active" data-cat="all" role="tab" aria-selected="true">All</button>
+        <button type="button" class="cat-pill" data-cat="smruti" role="tab" aria-selected="false">🪔 Smruti</button>
+        <button type="button" class="cat-pill" data-cat="prasang" role="tab" aria-selected="false">🚩 Prasang</button>
+      </div>
+
       <nav class="nav-list" aria-label="Main navigation">
         <button class="nav-item active" data-view="today">
           <span class="nav-icon">✨</span>
@@ -209,6 +216,11 @@
           <div id="sidebar-tags-list" class="sidebar-tags-cloud"></div>
         </div>
 
+        <button class="nav-item" data-view="mahima">
+          <span class="nav-icon">🙏</span>
+          <span>Mahima Vachano</span>
+          <span class="nav-badge hidden" id="badge-mahima">0</span>
+        </button>
         <button class="nav-item" data-view="import">
           <span class="nav-icon">📄</span>
           <span>PDF / Text Import</span>
@@ -496,6 +508,14 @@
               <label class="field inline-field">
                 <span>Default location:</span>
                 <input type="text" id="import-default-location" list="location-suggestions" placeholder="e.g., Robbinsville" style="width:150px;" />
+              </label>
+
+              <label class="field inline-field">
+                <span>Import into:</span>
+                <select id="import-category" class="select-input" style="min-width:155px;">
+                  <option value="smruti">🪔 Smruti (Labh)</option>
+                  <option value="prasang">🚩 MSM Vicharan Prasang</option>
+                </select>
               </label>
 
               <label class="field inline-field">
@@ -803,6 +823,45 @@
             </div>
           </div>
         </section>
+
+        <!-- VIEW: MAHIMA VACHANO -->
+        <section id="view-mahima" class="view">
+          <div class="view-header">
+            <div>
+              <h1>🙏 Mahima Vachano <span class="gu-sub">મહિમા વચનો</span></h1>
+              <p class="subtitle">Save inspiring vachans — a different one appears every time you open the app.</p>
+            </div>
+            <div class="btn-row" style="margin-top:0;">
+              <button id="btn-mahima-preview" class="btn btn-primary btn-sm">🎲 Show Random Now</button>
+            </div>
+          </div>
+
+          <div class="mahima-toolbar-card">
+            <label class="checkbox-row">
+              <input type="checkbox" id="setting-show-mahima" checked />
+              <span>Show a different Mahima Vachan every time I open Smruti Planner</span>
+            </label>
+          </div>
+
+          <form id="mahima-form" class="settings-card" style="margin-bottom:1.1rem;">
+            <input type="hidden" id="mahima-edit-id" />
+            <h3 id="mahima-form-title">➕ Add New Mahima Vachan</h3>
+            <label class="field">
+              <span>Vachan (વચન — Gujarati or English)</span>
+              <textarea id="mahima-text-input" rows="3" placeholder="e.g., જેને ભગવાન ને સંતનો મહિમા સમજાય છે તેને કોઈ વાતનું દુઃખ રહેતું નથી..." required></textarea>
+            </label>
+            <label class="field">
+              <span>Source / Reference (optional)</span>
+              <input type="text" id="mahima-source-input" placeholder="e.g., Vachanamrut G.I. 1, Swamini Vato, Mahant Swami Maharaj" />
+            </label>
+            <div class="btn-row">
+              <button type="submit" class="btn btn-primary btn-sm" id="btn-mahima-save">Save Vachan</button>
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-mahima-cancel">Cancel Edit</button>
+            </div>
+          </form>
+
+          <div id="mahima-list" class="mahima-list"></div>
+        </section>
       </div>
     </main>
 
@@ -831,6 +890,15 @@
       <form id="smruti-form" class="modal-body">
         <input type="hidden" id="entry-id" />
         <input type="hidden" id="entry-starred" value="0" />
+        <input type="hidden" id="entry-category" value="smruti" />
+
+        <div class="field">
+          <span>Section (વિભાગ)</span>
+          <div class="entry-cat-toggle" id="entry-cat-toggle">
+            <button type="button" class="cat-toggle-btn active" data-cat="smruti">🪔 Smruti (Labh)</button>
+            <button type="button" class="cat-toggle-btn" data-cat="prasang">🚩 MSM Vicharan Prasang</button>
+          </div>
+        </div>
 
         <div class="form-row-2">
           <label class="field">
@@ -965,7 +1033,7 @@
         <label class="field">
           <span>Tags (comma separated)</span>
           <input type="text" id="entry-tags" placeholder="#લાભ, #દર્શન, #ઉપદેશ" />
-          <div class="quick-tags">
+          <div class="quick-tags" id="entry-quick-tags">
             <button type="button" class="chip" data-tag="#લાભ">#લાભ</button>
             <button type="button" class="chip" data-tag="#દર્શન">#દર્શન</button>
             <button type="button" class="chip" data-tag="#પ્રસંગ">#પ્રસંગ</button>
@@ -1201,6 +1269,29 @@
     </div>
   </div>
 
+  <!-- ======================== MAHIMA VACHAN STARTUP POPUP ======================== -->
+  <div id="mahima-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mahima-modal-text">
+    <div class="modal-backdrop" data-close="mahima-modal"></div>
+    <div class="modal-dialog mahima-dialog">
+      <div class="mahima-modal-top">
+        <span class="mahima-eyebrow">🙏 Mahima Vachan • મહિમા વચન</span>
+        <button class="icon-btn" data-close="mahima-modal" aria-label="Close">✕</button>
+      </div>
+      <div class="mahima-modal-body">
+        <div class="mahima-ornament">🪔</div>
+        <blockquote id="mahima-modal-text" class="mahima-quote"></blockquote>
+        <div id="mahima-modal-source" class="mahima-source"></div>
+      </div>
+      <div class="modal-footer mahima-modal-footer">
+        <button type="button" id="btn-mahima-next" class="btn btn-secondary btn-sm">🎲 Next Vachan</button>
+        <div class="modal-footer-right">
+          <button type="button" id="btn-mahima-manage" class="btn btn-ghost btn-sm">Manage</button>
+          <button type="button" class="btn btn-primary btn-sm" data-close="mahima-modal">Enter App →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
@@ -1208,6 +1299,6 @@
   <script src="storage.js?v=4"></script>
   <script src="dateParser.js?v=9"></script>
   <script src="searchEngine.js?v=1"></script>
-  <script src="app.js?v=36"></script>
+  <script src="app.js?v=37"></script>
 </body>
 </html>

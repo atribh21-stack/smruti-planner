@@ -2525,3 +2525,185 @@ body.theme-dark .row-missing-year {
   background: var(--accent);
   transform: scale(1.25);
 }
+
+/* ---------------- v37 SECTION SWITCHER (ALL / SMRUTI / MSM PRASANG) ---------------- */
+.cat-switcher {
+  display: grid;
+  grid-template-columns: 0.72fr 1.12fr 1.16fr;
+  gap: 0.25rem;
+  padding: 0.22rem;
+  margin: 0.65rem 0 0.35rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.cat-pill {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.36rem 0.25rem;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.cat-pill:hover { color: var(--text); background: var(--surface-alt); }
+.cat-pill.active {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+.cat-pill[data-cat="prasang"].active {
+  background: #3730a3;
+}
+
+.cat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+}
+.cat-badge-smruti {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.cat-badge-prasang {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+body.theme-dark .cat-badge-prasang {
+  background: rgba(99, 102, 241, 0.24);
+  color: #c7d2fe;
+}
+
+.entry-cat-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.cat-toggle-btn {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.5rem 0.65rem;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.cat-toggle-btn:hover { border-color: var(--accent); color: var(--text); }
+.cat-toggle-btn.active[data-cat="smruti"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cat-toggle-btn.active[data-cat="prasang"] {
+  background: #e0e7ff;
+  border-color: #3730a3;
+  color: #3730a3;
+}
+body.theme-dark .cat-toggle-btn.active[data-cat="prasang"] {
+  background: rgba(99, 102, 241, 0.24);
+  border-color: #818cf8;
+  color: #e0e7ff;
+}
+
+/* ---------------- v37 MAHIMA VACHANO ---------------- */
+.mahima-toolbar-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+.mahima-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.9rem;
+}
+.mahima-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  padding: 1rem 1.1rem;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.mahima-card-text {
+  font-family: Georgia, 'Noto Sans Gujarati', serif;
+  font-size: 0.96rem;
+  line-height: 1.62;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.mahima-card-source {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+.mahima-card-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.mahima-dialog {
+  max-width: 520px;
+  background: linear-gradient(165deg, #fffaf2 0%, #fff3df 100%);
+  border: 1px solid #eccca1;
+}
+body.theme-dark .mahima-dialog {
+  background: linear-gradient(165deg, #272019 0%, #1d1712 100%);
+  border-color: #4f3d2b;
+}
+.mahima-modal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.8rem 1.1rem 0;
+}
+.mahima-eyebrow {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.mahima-modal-body {
+  padding: 1.35rem 1.6rem 1.25rem;
+  text-align: center;
+}
+.mahima-ornament {
+  font-size: 2.2rem;
+  margin-bottom: 0.65rem;
+}
+.mahima-quote {
+  margin: 0 auto 0.75rem;
+  font-family: Georgia, 'Noto Sans Gujarati', serif;
+  font-size: 1.12rem;
+  line-height: 1.68;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.mahima-source {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+.mahima-modal-footer {
+  padding: 0.75rem 1.15rem 0.95rem;
+  margin-top: 0;
+  background: transparent;
+}

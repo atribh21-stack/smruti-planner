@@ -23,6 +23,7 @@
       },
     },
     currentView: 'today',
+    activeCategory: 'all', // 'all' | 'smruti' | 'prasang'
     searchQuery: '',
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth(),
@@ -144,15 +145,158 @@
     return normalizeForSearch(haystack).includes(q);
   }
 
+  const STARTER_MAHIMA_VACHANO = [
+    {
+      id: 'mahima-starter-1',
+      text: 'જેને ભગવાન ને સંતનો મહિમા સમજાય છે તેને કોઈ વાતનું દુઃખ રહેતું નથી.',
+      source: 'Satsang Mahima',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'mahima-starter-2',
+      text: 'Remembering even one small smruti of Guru with mahima fills the whole day with peace and strength.',
+      source: 'Smruti Planner',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+  ];
+
+  function getEntryCategory(entry) {
+    return entry && entry.category === 'prasang' ? 'prasang' : 'smruti';
+  }
+
+  function getCategoryEntries() {
+    const all = state.data.entries || [];
+    if (state.activeCategory === 'all') return all;
+    return all.filter((e) => getEntryCategory(e) === state.activeCategory);
+  }
+
   function ensureCollections() {
     if (!Array.isArray(state.data.folders)) state.data.folders = [];
     if (!Array.isArray(state.data.pinned)) state.data.pinned = [];
     if (!Array.isArray(state.data.trash)) state.data.trash = [];
+    if (!Array.isArray(state.data.mahimaVachano)) state.data.mahimaVachano = [];
+    if (!state.data.settings) state.data.settings = { autoLockMinutes: 5 };
+    if (!state.data.settings.mahimaSeeded) {
+      if (!state.data.mahimaVachano.length) {
+        state.data.mahimaVachano = STARTER_MAHIMA_VACHANO.map((v) => ({ ...v }));
+      }
+      state.data.settings.mahimaSeeded = true;
+    }
+    if (state.data.settings.showMahimaOnOpen === undefined) {
+      state.data.settings.showMahimaOnOpen = true;
+    }
     // Auto-purge Trash entries older than 30 days
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
     state.data.trash = state.data.trash.filter((item) => {
       const t = item.deletedAt ? new Date(item.deletedAt).getTime() : Date.now();
       return t >= cutoff;
+    });
+  }
+
+  const SMRUTI_QUICK_TAGS = ['#લાભ', '#દર્શન', '#પ્રસંગ', '#ઉપદેશ', '#કૃપા', '#ઉત્સવ'];
+  const PRASANG_QUICK_TAGS = ['#વિચરણ', '#પ્રસંગ', '#સેવા', '#શિબિર', '#પધરામણી', '#સભા'];
+
+  function renderQuickTagsForCategory(cat) {
+    const wrap = $('entry-quick-tags');
+    if (!wrap) return;
+    const list = cat === 'prasang' ? PRASANG_QUICK_TAGS : SMRUTI_QUICK_TAGS;
+    wrap.innerHTML = list.map((t) => `<button type="button" class="chip" data-tag="${t}">${t}</button>`).join('');
+    wrap.querySelectorAll('.chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tag = btn.dataset.tag;
+        const inp = $('entry-tags');
+        const cur = inp.value.split(',').map((s) => s.trim()).filter(Boolean);
+        if (!cur.includes(tag)) cur.push(tag);
+        inp.value = cur.join(', ');
+      });
+    });
+  }
+
+  function setEntryCategoryUI(cat) {
+    const safeCat = cat === 'prasang' ? 'prasang' : 'smruti';
+    if ($('entry-category')) $('entry-category').value = safeCat;
+    document.querySelectorAll('#entry-cat-toggle .cat-toggle-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.cat === safeCat);
+    });
+    renderQuickTagsForCategory(safeCat);
+  }
+
+  function pickRandomMahima(excludeId = '') {
+    const list = state.data.mahimaVachano || [];
+    if (!list.length) return null;
+    if (list.length === 1) return list[0];
+    let lastId = excludeId;
+    if (!lastId) {
+      try { lastId = localStorage.getItem('smruti_last_mahima_id') || ''; } catch {}
+    }
+    const pool = list.filter((v) => v.id !== lastId);
+    const chosen = pool[Math.floor(Math.random() * pool.length)] || list[0];
+    try { localStorage.setItem('smruti_last_mahima_id', chosen.id); } catch {}
+    return chosen;
+  }
+
+  function showMahimaPopup(vachan) {
+    if (!vachan) return;
+    $('mahima-modal-text').textContent = `“${vachan.text}”`;
+    const srcEl = $('mahima-modal-source');
+    srcEl.textContent = vachan.source ? `— ${vachan.source}` : '';
+    srcEl.classList.toggle('hidden', !vachan.source);
+    $('mahima-modal').dataset.currentId = vachan.id;
+    $('mahima-modal').classList.remove('hidden');
+  }
+
+  function openRandomMahimaPopup({ force = false } = {}) {
+    if (!force && state.data.settings?.showMahimaOnOpen === false) return false;
+    const v = pickRandomMahima();
+    if (!v) return false;
+    showMahimaPopup(v);
+    return true;
+  }
+
+  function renderMahimaView() {
+    ensureCollections();
+    const chk = $('setting-show-mahima');
+    if (chk) chk.checked = state.data.settings?.showMahimaOnOpen !== false;
+    const listEl = $('mahima-list');
+    if (!listEl) return;
+    const list = state.data.mahimaVachano || [];
+    listEl.innerHTML = '';
+    if (!list.length) {
+      renderEmpty(listEl, 'No Mahima Vachano yet. Add your first one above!');
+      return;
+    }
+    list.forEach((v) => {
+      const card = document.createElement('article');
+      card.className = 'mahima-card';
+      card.innerHTML = `
+        <div>
+          <div class="mahima-card-text">“${escapeHTML(v.text)}”</div>
+          ${v.source ? `<div class="mahima-card-source" style="margin-top:0.5rem;">— ${escapeHTML(v.source)}</div>` : ''}
+        </div>
+        <div class="mahima-card-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-act="preview">✨ Preview</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="edit">✏️ Edit</button>
+          <button type="button" class="btn btn-danger btn-sm" data-act="delete">Delete</button>
+        </div>
+      `;
+      card.querySelector('[data-act="preview"]').addEventListener('click', () => showMahimaPopup(v));
+      card.querySelector('[data-act="edit"]').addEventListener('click', () => {
+        $('mahima-edit-id').value = v.id;
+        $('mahima-text-input').value = v.text;
+        $('mahima-source-input').value = v.source || '';
+        $('mahima-form-title').textContent = '✏️ Edit Mahima Vachan';
+        $('btn-mahima-save').textContent = 'Update Vachan';
+        $('btn-mahima-cancel').classList.remove('hidden');
+        $('mahima-text-input').focus();
+      });
+      card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
+        if (!confirm('Delete this Mahima Vachan?')) return;
+        state.data.mahimaVachano = state.data.mahimaVachano.filter((x) => x.id !== v.id);
+        await persistVault();
+        renderAll();
+        showToast('Mahima Vachan deleted.');
+      });
+      listEl.appendChild(card);
     });
   }
 
@@ -536,7 +680,7 @@
     startDriveSyncInterval();
     if (!state.data.settings?.tourCompleted) {
       startGuideTour();
-    } else {
+    } else if (!openRandomMahimaPopup()) {
       maybeShowDailyDarshanPopup();
     }
   }
@@ -594,6 +738,12 @@
       ? `<h4 class="card-title">${escapeHTML(entry.title)}</h4>`
       : '';
 
+    const catBadgeHTML = (state.activeCategory === 'all')
+      ? (getEntryCategory(entry) === 'prasang'
+          ? '<span class="cat-badge cat-badge-prasang">🚩 Prasang</span>'
+          : '<span class="cat-badge cat-badge-smruti">🪔 Smruti</span>')
+      : '';
+
     const extraBadge = extraBadgeText
       ? `<span class="ago-chip">${escapeHTML(extraBadgeText)}</span>`
       : '';
@@ -606,7 +756,10 @@
     card.innerHTML = `
       ${bulkCheckHTML}
       <div class="card-meta">
-        <span class="date-chip">${escapeHTML(formatDisplayDate(entry.date))}</span>
+        <div style="display:flex;align-items:center;gap:0.3rem;flex-wrap:wrap;">
+          <span class="date-chip">${escapeHTML(formatDisplayDate(entry.date))}</span>
+          ${catBadgeHTML}
+        </div>
         <div style="display:flex;align-items:center;gap:0.25rem;">
           ${extraBadge}
           <button type="button" class="card-star-btn ${starredOn ? 'active' : ''}" title="${starredOn ? 'Unstar' : 'Star this smruti'}">${starredOn ? '★' : '☆'}</button>
@@ -655,7 +808,7 @@
   }
 
   function updateBadges() {
-    const entries = state.data.entries;
+    const entries = getCategoryEntries();
     const today = parseISO(toTodayISO());
     const yearlyCount = entries.filter((e) => {
       const p = parseISO(e.date);
@@ -682,7 +835,7 @@
     const wrap = $('month-bars');
     if (!wrap) return;
     const counts = new Array(12).fill(0);
-    state.data.entries.forEach((e) => {
+    getCategoryEntries().forEach((e) => {
       const p = parseISO(e.date);
       if (p) counts[p.m - 1]++;
     });
@@ -844,18 +997,19 @@
     const todayISO = toTodayISO();
     const today = parseISO(todayISO);
     const q = state.searchQuery;
-    const entries = state.data.entries.filter((e) => matchesSearch(e, q) && matchesTodayFilter(e));
+    const entries = getCategoryEntries().filter((e) => matchesSearch(e, q) && matchesTodayFilter(e));
 
     $('today-date-label').textContent = `Today is ${today.d} ${MONTHS_FULL[today.m - 1]} ${today.y}`;
     $('today-day-num').textContent = ordinal(today.d);
     $('btn-load-demo').classList.toggle('hidden', state.data.entries.length > 0);
 
-    const withPhotos = state.data.entries.filter((e) => e.photos?.length).length;
-    const starredCount = state.data.entries.filter(isStarredEntry).length;
-    const yearsSet = new Set(state.data.entries.map((e) => parseISO(e.date)?.y).filter(Boolean));
+    const catEntries = getCategoryEntries();
+    const withPhotos = catEntries.filter((e) => e.photos?.length).length;
+    const starredCount = catEntries.filter(isStarredEntry).length;
+    const yearsSet = new Set(catEntries.map((e) => parseISO(e.date)?.y).filter(Boolean));
     $('stats-row').innerHTML = `
-      <button type="button" class="stat-card stat-card-btn" data-stat="all" title="View all smrutis">
-        <div class="stat-num">${state.data.entries.length}</div><div class="stat-label">Total Smrutis →</div>
+      <button type="button" class="stat-card stat-card-btn" data-stat="all" title="View all entries">
+        <div class="stat-num">${catEntries.length}</div><div class="stat-label">${state.activeCategory === 'prasang' ? 'Total Prasangs' : 'Total Smrutis'} →</div>
       </button>
       <button type="button" class="stat-card stat-card-btn" data-stat="star" title="View starred &amp; Special Labh smrutis">
         <div class="stat-num">${starredCount}</div><div class="stat-label">★ Special Labh →</div>
@@ -1174,7 +1328,7 @@
       }
     }
 
-    let list = state.data.entries.filter((e) => {
+    let list = getCategoryEntries().filter((e) => {
       if (!matchesSearch(e, q)) return false;
       if (state.photosOnly && !(e.photos && e.photos.length)) return false;
       if (ff && e.folderId !== ff) return false;
@@ -1206,16 +1360,16 @@
 
   function renderNoDateView() {
     const q = state.searchQuery;
-    const list = state.data.entries.filter((e) => !e.date && matchesSearch(e, q));
+    const list = getCategoryEntries().filter((e) => !e.date && matchesSearch(e, q));
     const container = $('nodate-list');
     container.innerHTML = '';
-    if (!list.length) renderEmpty(container, 'All your smrutis have dates! 🎉');
+    if (!list.length) renderEmpty(container, 'All your entries have dates! 🎉');
     else list.forEach((e) => container.appendChild(renderCard(e, 'Needs date')));
   }
 
   function renderStarredView() {
     const q = state.searchQuery;
-    const list = state.data.entries
+    const list = getCategoryEntries()
       .filter((e) => isStarredEntry(e) && matchesSearch(e, q))
       .sort((a, b) => (b.date || '0000').localeCompare(a.date || '0000'));
     const container = $('starred-list');
@@ -1352,13 +1506,16 @@
       });
     }
 
-    // Update Starred & Trash sidebar badges
-    const starCnt = state.data.entries.filter((e) => Boolean(e.starred)).length;
+    // Update Starred, Trash & Mahima sidebar badges
+    const starCnt = getCategoryEntries().filter((e) => isStarredEntry(e)).length;
     const bs = $('badge-starred');
     if (bs) { bs.textContent = String(starCnt); bs.classList.toggle('hidden', starCnt === 0); }
     const trashCnt = state.data.trash.length;
     const bt = $('badge-trash');
     if (bt) { bt.textContent = String(trashCnt); bt.classList.toggle('hidden', trashCnt === 0); }
+    const mahimaCnt = (state.data.mahimaVachano || []).length;
+    const bm = $('badge-mahima');
+    if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
   function renderAll() {
@@ -1371,6 +1528,7 @@
     if (state.currentView === 'starred') renderStarredView();
     if (state.currentView === 'trash') renderTrashView();
     if (state.currentView === 'nodate') renderNoDateView();
+    if (state.currentView === 'mahima') renderMahimaView();
     if (state.currentView === 'import') { populateLocationHelpers(); updateBatchLocationSubtitle(); }
     if (state.currentView === 'settings') populateExportYears();
   }
@@ -1610,8 +1768,10 @@
   }
 
   function openNewModal(defaultDate = toTodayISO()) {
-    $('modal-title').textContent = 'New Smruti (નવી સ્મૃતિ)';
+    const defaultCat = state.activeCategory === 'prasang' ? 'prasang' : 'smruti';
+    $('modal-title').textContent = defaultCat === 'prasang' ? 'New MSM Prasang (નવો પ્રસંગ)' : 'New Smruti (નવી સ્મૃતિ)';
     $('entry-id').value = '';
+    setEntryCategoryUI(defaultCat);
     $('entry-date').value = defaultDate;
     $('entry-location').value = '';
     $('entry-title').value = '';
@@ -1634,8 +1794,10 @@
   function openEditModal(id) {
     const entry = state.data.entries.find((e) => e.id === id);
     if (!entry) return;
-    $('modal-title').textContent = 'Edit Smruti (સ્મૃતિ સુધારો)';
+    const cat = getEntryCategory(entry);
+    $('modal-title').textContent = cat === 'prasang' ? 'Edit MSM Prasang (પ્રસંગ સુધારો)' : 'Edit Smruti (સ્મૃતિ સુધારો)';
     $('entry-id').value = entry.id;
+    setEntryCategoryUI(cat);
     $('entry-date').value = entry.date || '';
     $('entry-location').value = entry.location || '';
     $('entry-title').value = entry.title || '';
@@ -2777,6 +2939,87 @@
       });
     });
 
+    // 3-Way Section Switcher: All / Smruti / MSM Prasang
+    document.querySelectorAll('#cat-switcher .cat-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeCategory = btn.dataset.cat || 'all';
+        document.querySelectorAll('#cat-switcher .cat-pill').forEach((b) => {
+          const on = b.dataset.cat === state.activeCategory;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        const cta = $('btn-new-smruti');
+        if (cta) {
+          cta.textContent = state.activeCategory === 'prasang' ? '+ New Prasang' : '+ New Smruti';
+        }
+        renderAll();
+      });
+    });
+
+    // Section toggle inside Add/Edit modal
+    document.querySelectorAll('#entry-cat-toggle .cat-toggle-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setEntryCategoryUI(btn.dataset.cat);
+        const isEdit = Boolean($('entry-id')?.value);
+        const cat = btn.dataset.cat === 'prasang' ? 'prasang' : 'smruti';
+        $('modal-title').textContent = isEdit
+          ? (cat === 'prasang' ? 'Edit MSM Prasang (પ્રસંગ સુધારો)' : 'Edit Smruti (સ્મૃતિ સુધારો)')
+          : (cat === 'prasang' ? 'New MSM Prasang (નવો પ્રસંગ)' : 'New Smruti (નવી સ્મૃતિ)');
+      });
+    });
+
+    // Mahima Vachano controls
+    $('setting-show-mahima')?.addEventListener('change', async (e) => {
+      state.data.settings.showMahimaOnOpen = e.target.checked;
+      await persistVault();
+      showToast(e.target.checked ? 'Mahima Vachan will appear on every open.' : 'Startup Mahima Vachan popup paused.');
+    });
+    $('btn-mahima-preview')?.addEventListener('click', () => {
+      if (!openRandomMahimaPopup({ force: true })) showToast('Add a Mahima Vachan first!');
+    });
+    $('btn-mahima-next')?.addEventListener('click', () => {
+      const curId = $('mahima-modal')?.dataset.currentId || '';
+      const next = pickRandomMahima(curId);
+      if (next) showMahimaPopup(next);
+    });
+    $('btn-mahima-manage')?.addEventListener('click', () => {
+      $('mahima-modal').classList.add('hidden');
+      switchView('mahima');
+    });
+    $('btn-mahima-cancel')?.addEventListener('click', () => {
+      $('mahima-edit-id').value = '';
+      $('mahima-text-input').value = '';
+      $('mahima-source-input').value = '';
+      $('mahima-form-title').textContent = '➕ Add New Mahima Vachan';
+      $('btn-mahima-save').textContent = 'Save Vachan';
+      $('btn-mahima-cancel').classList.add('hidden');
+    });
+    $('mahima-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      ensureCollections();
+      const text = $('mahima-text-input').value.trim();
+      const source = $('mahima-source-input').value.trim();
+      const editId = $('mahima-edit-id').value;
+      if (!text) return;
+      if (editId) {
+        const idx = state.data.mahimaVachano.findIndex((x) => x.id === editId);
+        if (idx >= 0) {
+          state.data.mahimaVachano[idx] = { ...state.data.mahimaVachano[idx], text, source, updatedAt: new Date().toISOString() };
+        }
+      } else {
+        state.data.mahimaVachano.unshift({ id: generateId(), text, source, createdAt: new Date().toISOString() });
+      }
+      await persistVault();
+      $('mahima-edit-id').value = '';
+      $('mahima-text-input').value = '';
+      $('mahima-source-input').value = '';
+      $('mahima-form-title').textContent = '➕ Add New Mahima Vachan';
+      $('btn-mahima-save').textContent = 'Save Vachan';
+      $('btn-mahima-cancel').classList.add('hidden');
+      renderAll();
+      showToast(editId ? 'Mahima Vachan updated!' : 'Mahima Vachan saved!');
+    });
+
     // Topbar & Lock
     $('btn-lock').addEventListener('click', () => lockVault('Vault locked.'));
     $('btn-mobile-lock').addEventListener('click', () => lockVault('Vault locked.'));
@@ -3303,6 +3546,7 @@
         id: id || generateId(),
         date: $('entry-date').value || '',
         folderId: $('entry-folder').value || '',
+        category: $('entry-category')?.value === 'prasang' ? 'prasang' : 'smruti',
         starred: $('entry-starred').value === '1',
         location: $('entry-location').value.trim(),
         title: $('entry-title').value.trim(),
@@ -3418,6 +3662,7 @@
         state.data.entries.push({
           id: newId,
           date: item.date || '',
+          category: $('import-category')?.value === 'prasang' ? 'prasang' : 'smruti',
           title: item.title || '',
           body: item.body,
           quote: '',
@@ -4305,6 +4550,12 @@ ${entries.map((e) => `
     (safeLocal.pinned || []).forEach(addPin);
     const mergedPinned = Array.from(pinMap.values());
 
+    // Merge Mahima Vachano by id
+    const mahimaMap = new Map();
+    (safeRemote.mahimaVachano || []).forEach((v) => { if (v && v.id) mahimaMap.set(v.id, v); });
+    (safeLocal.mahimaVachano || []).forEach((v) => { if (v && v.id) mahimaMap.set(v.id, v); });
+    const mergedMahima = Array.from(mahimaMap.values());
+
     // Merge settings gently (preserve non-empty API key / Client ID & completed flags)
     const ls = safeLocal.settings || {};
     const rs = safeRemote.settings || {};
@@ -4315,6 +4566,7 @@ ${entries.map((e) => `
       driveClientId: ls.driveClientId || rs.driveClientId || DEFAULT_DRIVE_CLIENT_ID,
       manualNoteSeeded: Boolean(ls.manualNoteSeeded || rs.manualNoteSeeded),
       tourCompleted: Boolean(ls.tourCompleted || rs.tourCompleted),
+      mahimaSeeded: Boolean(ls.mahimaSeeded || rs.mahimaSeeded),
     };
 
     const localCount = (safeLocal.entries || []).length;
@@ -4324,6 +4576,7 @@ ${entries.map((e) => `
       mergedTrash.length !== (safeLocal.trash || []).length ||
       mergedFolders.length !== (safeLocal.folders || []).length ||
       mergedPinned.length !== (safeLocal.pinned || []).length ||
+      mergedMahima.length !== (safeLocal.mahimaVachano || []).length ||
       JSON.stringify(mergedEntries.map((e) => `${e.id}:${e.updatedAt || ''}`)) !==
         JSON.stringify((safeLocal.entries || []).map((e) => `${e.id}:${e.updatedAt || ''}`));
     const changedRemote =
@@ -4331,6 +4584,7 @@ ${entries.map((e) => `
       mergedTrash.length !== (safeRemote.trash || []).length ||
       mergedFolders.length !== (safeRemote.folders || []).length ||
       mergedPinned.length !== (safeRemote.pinned || []).length ||
+      mergedMahima.length !== (safeRemote.mahimaVachano || []).length ||
       JSON.stringify(mergedEntries.map((e) => `${e.id}:${e.updatedAt || ''}`)) !==
         JSON.stringify((safeRemote.entries || []).map((e) => `${e.id}:${e.updatedAt || ''}`));
 
@@ -4341,6 +4595,7 @@ ${entries.map((e) => `
         trash: mergedTrash,
         folders: mergedFolders,
         pinned: mergedPinned,
+        mahimaVachano: mergedMahima,
         settings: mergedSettings,
       },
       addedFromRemote: Math.max(0, mergedEntries.length - localCount),
