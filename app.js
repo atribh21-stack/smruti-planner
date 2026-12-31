@@ -4134,7 +4134,7 @@ ${entries.map((e) => `
 
   async function driveFindFile() {
     const q = encodeURIComponent(`name = '${DRIVE_FILENAME}' and trashed = false`);
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,parents,modifiedTime)`, {
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&fields=files(id,name,parents,modifiedTime)`, {
       headers: { Authorization: `Bearer ${state.driveToken}` },
     });
     if (res.status === 401) {
@@ -4146,8 +4146,8 @@ ${entries.map((e) => `
     const files = json.files || [];
     if (!files.length) return null;
     if (state.driveFolderId) {
-      const inFolder = files.find((f) => (f.parents || []).includes(state.driveFolderId));
-      if (inFolder) return inFolder;
+      const inFolder = files.filter((f) => (f.parents || []).includes(state.driveFolderId));
+      if (inFolder.length) return inFolder[0];
     }
     return files[0];
   }
@@ -4211,6 +4211,101 @@ ${entries.map((e) => `
     }
   }
 
+  function entryTimestamp(item) {
+    if (!item) return 0;
+    const raw = item.deletedAt || item.updatedAt || item.createdAt || 0;
+    const ts = new Date(raw).getTime();
+    return Number.isFinite(ts) ? ts : 0;
+  }
+
+  function mergeVaultData(localData, remoteData) {
+    const safeLocal = localData || {};
+    const safeRemote = remoteData || {};
+
+    // Merge active entries + trash by entry id (newest timestamp wins; never loses an entry added on either device)
+    const recordsById = new Map();
+    const recordCandidate = (item, isTrash) => {
+      if (!item || !item.id) return;
+      const ts = entryTimestamp(item);
+      const prev = recordsById.get(item.id);
+      if (!prev || ts > prev.ts) {
+        recordsById.set(item.id, { item, isTrash, ts });
+      }
+    };
+
+    (safeLocal.entries || []).forEach((e) => recordCandidate(e, false));
+    (safeRemote.entries || []).forEach((e) => recordCandidate(e, false));
+    (safeLocal.trash || []).forEach((e) => recordCandidate(e, true));
+    (safeRemote.trash || []).forEach((e) => recordCandidate(e, true));
+
+    const mergedEntries = [];
+    const mergedTrash = [];
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    for (const { item, isTrash, ts } of recordsById.values()) {
+      if (isTrash) {
+        if (!ts || ts >= cutoff) mergedTrash.push(item);
+      } else {
+        mergedEntries.push(item);
+      }
+    }
+
+    // Merge folders by id
+    const folderMap = new Map();
+    (safeRemote.folders || []).forEach((f) => { if (f && f.id) folderMap.set(f.id, f); });
+    (safeLocal.folders || []).forEach((f) => { if (f && f.id) folderMap.set(f.id, f); });
+    const mergedFolders = Array.from(folderMap.values());
+
+    // Merge pinned shortcuts by type:value
+    const pinMap = new Map();
+    const addPin = (p) => { if (p && p.type && p.value) pinMap.set(`${p.type}:${p.value}`, p); };
+    (safeRemote.pinned || []).forEach(addPin);
+    (safeLocal.pinned || []).forEach(addPin);
+    const mergedPinned = Array.from(pinMap.values());
+
+    // Merge settings gently (preserve non-empty API key / Client ID & completed flags)
+    const ls = safeLocal.settings || {};
+    const rs = safeRemote.settings || {};
+    const mergedSettings = {
+      ...rs,
+      ...ls,
+      geminiApiKey: ls.geminiApiKey || rs.geminiApiKey || '',
+      driveClientId: ls.driveClientId || rs.driveClientId || DEFAULT_DRIVE_CLIENT_ID,
+      manualNoteSeeded: Boolean(ls.manualNoteSeeded || rs.manualNoteSeeded),
+      tourCompleted: Boolean(ls.tourCompleted || rs.tourCompleted),
+    };
+
+    const localCount = (safeLocal.entries || []).length;
+    const remoteCount = (safeRemote.entries || []).length;
+    const changedLocal =
+      mergedEntries.length !== localCount ||
+      mergedTrash.length !== (safeLocal.trash || []).length ||
+      mergedFolders.length !== (safeLocal.folders || []).length ||
+      mergedPinned.length !== (safeLocal.pinned || []).length ||
+      JSON.stringify(mergedEntries.map((e) => `${e.id}:${e.updatedAt || ''}`)) !==
+        JSON.stringify((safeLocal.entries || []).map((e) => `${e.id}:${e.updatedAt || ''}`));
+    const changedRemote =
+      mergedEntries.length !== remoteCount ||
+      mergedTrash.length !== (safeRemote.trash || []).length ||
+      mergedFolders.length !== (safeRemote.folders || []).length ||
+      mergedPinned.length !== (safeRemote.pinned || []).length ||
+      JSON.stringify(mergedEntries.map((e) => `${e.id}:${e.updatedAt || ''}`)) !==
+        JSON.stringify((safeRemote.entries || []).map((e) => `${e.id}:${e.updatedAt || ''}`));
+
+    return {
+      merged: {
+        ...safeLocal,
+        entries: mergedEntries,
+        trash: mergedTrash,
+        folders: mergedFolders,
+        pinned: mergedPinned,
+        settings: mergedSettings,
+      },
+      addedFromRemote: Math.max(0, mergedEntries.length - localCount),
+      changedLocal,
+      changedRemote,
+    };
+  }
+
   async function driveSmartSync({ quietIfUpToDate = false } = {}) {
     try {
       if (!state.driveToken) {
@@ -4221,42 +4316,87 @@ ${entries.map((e) => `
       const localUpdated = state.vaultRecord?.updatedAt ? new Date(state.vaultRecord.updatedAt).getTime() : 0;
       const driveUpdated = existing?.modifiedTime ? new Date(existing.modifiedTime).getTime() : 0;
 
-      if (existing && driveUpdated > localUpdated + 2000) {
-        // Drive is newer (e.g. entries added on Mac) → pull into this device!
-        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${existing.id}?alt=media`, {
-          headers: { Authorization: `Bearer ${state.driveToken}` },
-        });
-        if (!res.ok) throw new Error(`Download failed (${res.status})`);
-        const rec = await res.json();
-        if (!rec.salt || !rec.iv || !rec.ciphertext) throw new Error('Invalid vault on Drive.');
-        await SmrutiStorage.saveVaultRecord(rec, state.username);
-        state.vaultRecord = rec;
-        state.driveFileId = existing.id;
-
-        // Try unlocking silently with current session password so user doesn't even have to re-type!
-        let savedPw = null;
-        try { savedPw = sessionStorage.getItem('smruti_session_pw'); } catch {}
-        if (savedPw) {
-          try {
-            const dec = await SmrutiCrypto.unlockVault(rec, savedPw);
-            state.cryptoKey = dec.key;
-            state.saltB64 = dec.saltB64;
-            state.iterations = dec.iterations;
-            state.data = dec.data;
-            if (!state.data.entries) state.data.entries = [];
-            if (!state.data.settings) state.data.settings = { autoLockMinutes: 5 };
-            renderAll();
-            const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            updateDriveUI('synced', `Pulled at ${t}`);
-            showToast(`Updated from Drive (${state.data.entries.length} smrutis)!`);
-            return;
-          } catch {}
-        }
-        lockVault('Newer smrutis pulled from Drive! Enter your password to unlock.');
+      if (!existing) {
+        await drivePushVault({ silent: quietIfUpToDate });
+        if (!quietIfUpToDate) showToast('Synced latest changes to Google Drive!');
         return;
       }
 
-      if (!existing || localUpdated > driveUpdated + 2000) {
+      // Download Drive vault so we can safely 2-way merge instead of blindly overwriting!
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${existing.id}?alt=media`, {
+        headers: { Authorization: `Bearer ${state.driveToken}` },
+      });
+      if (res.status === 401) {
+        handleDriveAuthExpired();
+        throw new Error('Google Drive session expired — tap 🔄 Sync to reconnect.');
+      }
+      if (!res.ok) throw new Error(`Download failed (${res.status})`);
+      const rec = await res.json();
+      if (!rec.salt || !rec.iv || !rec.ciphertext) throw new Error('Invalid vault on Drive.');
+      state.driveFileId = existing.id;
+
+      let savedPw = null;
+      try { savedPw = sessionStorage.getItem('smruti_session_pw'); } catch {}
+
+      if (savedPw && state.data) {
+        try {
+          const dec = await SmrutiCrypto.unlockVault(rec, savedPw);
+          const { merged, addedFromRemote, changedLocal, changedRemote } = mergeVaultData(state.data, dec.data);
+
+          if (changedLocal) {
+            state.data = merged;
+            ensureCollections();
+            // Save merged vault locally right away
+            const nextRec = await SmrutiCrypto.encryptVault(
+              state.data,
+              state.cryptoKey,
+              state.saltB64,
+              state.vaultRecord?.hint || '',
+              state.iterations
+            );
+            await SmrutiStorage.saveVaultRecord(nextRec, state.username);
+            state.vaultRecord = nextRec;
+            renderAll();
+          }
+
+          if (changedRemote || localUpdated > driveUpdated + 2000) {
+            await drivePushVault({ silent: quietIfUpToDate });
+            if (!quietIfUpToDate) {
+              const msg = addedFromRemote > 0
+                ? `Merged +${addedFromRemote} smruti(s) from Drive & synced both ways!`
+                : 'Synced latest changes to Google Drive!';
+              showToast(msg);
+            }
+            return;
+          }
+
+          if (changedLocal) {
+            const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            updateDriveUI('synced', `Merged at ${t}`);
+            if (!quietIfUpToDate) {
+              showToast(`Merged from Drive (${state.data.entries.length} smrutis)!`);
+            }
+            return;
+          }
+
+          const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          updateDriveUI('synced', `Up to date (${t})`);
+          if (!quietIfUpToDate) showToast('Already up to date with Google Drive!');
+          return;
+        } catch (decErr) {
+          // If remote vault uses a different password, fall back to timestamp behavior safely
+          console.warn('Could not decrypt remote vault for merge:', decErr);
+        }
+      }
+
+      // Fallback when session password isn't cached (e.g. Stay unlocked disabled)
+      if (driveUpdated > localUpdated + 2000) {
+        await SmrutiStorage.saveVaultRecord(rec, state.username);
+        state.vaultRecord = rec;
+        lockVault('Newer smrutis pulled from Drive! Enter your password to unlock.');
+        return;
+      }
+      if (localUpdated > driveUpdated + 2000) {
         await drivePushVault({ silent: quietIfUpToDate });
         if (!quietIfUpToDate) showToast('Synced latest changes to Google Drive!');
         return;
