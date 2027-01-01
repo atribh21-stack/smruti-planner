@@ -23,7 +23,8 @@
       },
     },
     currentView: 'today',
-    activeCategory: 'all', // 'all' | 'smruti' | 'prasang'
+    activeCategory: 'smruti', // 'smruti' (default) | 'prasang' | 'all'
+    mahimaBulkPreview: [],
     searchQuery: '',
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth(),
@@ -297,6 +298,95 @@
         showToast('Mahima Vachan deleted.');
       });
       listEl.appendChild(card);
+    });
+  }
+
+  function updateProfileMenuUI() {
+    const lbl = $('sidebar-active-label');
+    if (lbl) {
+      if (state.currentView === 'mahima') lbl.textContent = '🙏 Mahima Vachano';
+      else if (state.activeCategory === 'prasang') lbl.textContent = '🚩 MSM Prasangs';
+      else if (state.activeCategory === 'all') lbl.textContent = '✨ All Combined';
+      else lbl.textContent = '🪔 Smruti (Default)';
+    }
+    const cta = $('btn-new-smruti');
+    if (cta) {
+      cta.textContent = state.activeCategory === 'prasang' ? '+ New Prasang' : '+ New Smruti';
+    }
+    document.querySelectorAll('#cat-switcher .cat-pill').forEach((b) => {
+      const on = b.dataset.cat === state.activeCategory;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('#profile-menu .profile-menu-item').forEach((item) => {
+      const t = item.dataset.profileTarget;
+      const isActive = (t === 'mahima' && state.currentView === 'mahima')
+        || (t !== 'mahima' && state.currentView !== 'mahima' && state.activeCategory === t);
+      item.classList.toggle('active', isActive);
+    });
+  }
+
+  function parseMahimaBullets(rawText) {
+    if (!rawText) return [];
+    const lines = rawText
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n')
+      .split('\n');
+    const items = [];
+    let current = '';
+    const bulletRe = /^\s*(?:[•●○▪▫▸▹‣⁃◦■□◆◇★☆➢➤✓✔\-–—*]+|\d+[.)]|[૦-૯]+[.)])\s+/;
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        if (current) { items.push(current.trim()); current = ''; }
+        continue;
+      }
+      if (bulletRe.test(rawLine)) {
+        if (current) items.push(current.trim());
+        current = trimmed.replace(bulletRe, '').trim();
+      } else {
+        // Treat each standalone line in a Word doc bullet list as its own vachan
+        if (current) items.push(current.trim());
+        current = trimmed;
+      }
+    }
+    if (current) items.push(current.trim());
+    return items.filter((s) => s.length >= 2);
+  }
+
+  function renderMahimaBulkPreview() {
+    const wrap = $('mahima-bulk-preview');
+    const saveBtn = $('btn-mahima-bulk-save');
+    const clearBtn = $('btn-mahima-bulk-clear');
+    const list = state.mahimaBulkPreview || [];
+    if (!wrap) return;
+    if (!list.length) {
+      wrap.classList.add('hidden');
+      saveBtn?.classList.add('hidden');
+      clearBtn?.classList.add('hidden');
+      wrap.innerHTML = '';
+      return;
+    }
+    wrap.classList.remove('hidden');
+    saveBtn?.classList.remove('hidden');
+    clearBtn?.classList.remove('hidden');
+    saveBtn.textContent = `✅ Save Selected (${list.filter((x) => x.selected).length})`;
+    wrap.innerHTML = list.map((item, i) => `
+      <label class="mahima-bulk-row">
+        <input type="checkbox" data-bulk-idx="${i}" ${item.selected ? 'checked' : ''} />
+        <span><strong>${i + 1}.</strong> ${escapeHTML(item.text)}</span>
+      </label>
+    `).join('');
+    wrap.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const idx = Number(cb.dataset.bulkIdx);
+        if (state.mahimaBulkPreview[idx]) {
+          state.mahimaBulkPreview[idx].selected = cb.checked;
+          const cnt = state.mahimaBulkPreview.filter((x) => x.selected).length;
+          saveBtn.textContent = `✅ Save Selected (${cnt})`;
+        }
+      });
     });
   }
 
@@ -1520,6 +1610,7 @@
 
   function renderAll() {
     updateBadges();
+    updateProfileMenuUI();
     renderSidebarCollections();
     renderTodayView();
     if (state.currentView === 'calendar') renderCalendarView();
@@ -2942,18 +3033,115 @@
     // 3-Way Section Switcher: All / Smruti / MSM Prasang
     document.querySelectorAll('#cat-switcher .cat-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.activeCategory = btn.dataset.cat || 'all';
-        document.querySelectorAll('#cat-switcher .cat-pill').forEach((b) => {
-          const on = b.dataset.cat === state.activeCategory;
-          b.classList.toggle('active', on);
-          b.setAttribute('aria-selected', on ? 'true' : 'false');
-        });
-        const cta = $('btn-new-smruti');
-        if (cta) {
-          cta.textContent = state.activeCategory === 'prasang' ? '+ New Prasang' : '+ New Smruti';
-        }
+        state.activeCategory = btn.dataset.cat || 'smruti';
         renderAll();
       });
+    });
+
+    // Profile Picture Dropdown Switcher (Desktop sidebar + Mobile topbar)
+    const profileMenu = $('profile-menu');
+    const toggleProfileMenu = (e) => {
+      e.stopPropagation();
+      if (!profileMenu) return;
+      const isHidden = profileMenu.classList.contains('hidden');
+      profileMenu.classList.toggle('hidden', !isHidden);
+      $('btn-sidebar-profile')?.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+      $('btn-mobile-profile')?.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+    };
+    $('btn-sidebar-profile')?.addEventListener('click', toggleProfileMenu);
+    $('btn-mobile-profile')?.addEventListener('click', toggleProfileMenu);
+    document.addEventListener('click', (e) => {
+      if (profileMenu && !profileMenu.classList.contains('hidden') && !e.target.closest('.profile-switch-wrap') && !e.target.closest('#btn-mobile-profile')) {
+        profileMenu.classList.add('hidden');
+        $('btn-sidebar-profile')?.setAttribute('aria-expanded', 'false');
+        $('btn-mobile-profile')?.setAttribute('aria-expanded', 'false');
+      }
+    });
+    document.querySelectorAll('#profile-menu .profile-menu-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        const target = item.dataset.profileTarget;
+        profileMenu?.classList.add('hidden');
+        $('btn-sidebar-profile')?.setAttribute('aria-expanded', 'false');
+        $('btn-mobile-profile')?.setAttribute('aria-expanded', 'false');
+        if (target === 'mahima') {
+          switchView('mahima');
+          return;
+        }
+        state.activeCategory = target || 'smruti';
+        state.photosOnly = false;
+        switchView('today');
+      });
+    });
+
+    // Bulk Upload / Paste Mahima Vachano (.docx / .txt / bullet points)
+    $('btn-mahima-bulk-file')?.addEventListener('click', () => $('mahima-bulk-file')?.click());
+    $('mahima-bulk-file')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        let extracted = '';
+        if (file.name.toLowerCase().endsWith('.docx')) {
+          if (!window.JSZip) {
+            showToast('Word reader not loaded yet — try pasting text.');
+            return;
+          }
+          const buf = await file.arrayBuffer();
+          const zip = await window.JSZip.loadAsync(buf);
+          const xmlFile = zip.file('word/document.xml');
+          if (!xmlFile) throw new Error('Invalid .docx file.');
+          const xmlText = await xmlFile.async('string');
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(xmlText, 'application/xml');
+          const paragraphs = Array.from(doc.getElementsByTagName('w:p'));
+          extracted = paragraphs
+            .map((p) => Array.from(p.getElementsByTagName('w:t')).map((t) => t.textContent || '').join('').trim())
+            .filter(Boolean)
+            .join('\n');
+        } else {
+          extracted = await file.text();
+        }
+        $('mahima-bulk-text').value = extracted;
+        const parsed = parseMahimaBullets(extracted);
+        state.mahimaBulkPreview = parsed.map((text) => ({ text, selected: true }));
+        renderMahimaBulkPreview();
+        showToast(`Found ${parsed.length} Mahima Vachan(s)! Review and click Save Selected.`);
+      } catch (err) {
+        showToast(`Could not read file: ${err.message || err}`);
+      }
+      e.target.value = '';
+    });
+    $('btn-mahima-bulk-parse')?.addEventListener('click', () => {
+      const raw = $('mahima-bulk-text')?.value || '';
+      const parsed = parseMahimaBullets(raw);
+      if (!parsed.length) return showToast('Paste bulleted Mahima Vachano or upload a .docx / .txt file first.');
+      state.mahimaBulkPreview = parsed.map((text) => ({ text, selected: true }));
+      renderMahimaBulkPreview();
+      showToast(`Found ${parsed.length} Mahima Vachan(s)!`);
+    });
+    $('btn-mahima-bulk-clear')?.addEventListener('click', () => {
+      state.mahimaBulkPreview = [];
+      renderMahimaBulkPreview();
+    });
+    $('btn-mahima-bulk-save')?.addEventListener('click', async () => {
+      ensureCollections();
+      const chosen = (state.mahimaBulkPreview || []).filter((x) => x.selected);
+      if (!chosen.length) return showToast('Select at least one vachan to save.');
+      const defaultSource = ($('mahima-bulk-source')?.value || '').trim();
+      const now = new Date().toISOString();
+      chosen.reverse().forEach((item) => {
+        state.data.mahimaVachano.unshift({
+          id: generateId(),
+          text: item.text,
+          source: defaultSource,
+          createdAt: now,
+        });
+      });
+      await persistVault();
+      state.mahimaBulkPreview = [];
+      $('mahima-bulk-text').value = '';
+      renderMahimaBulkPreview();
+      renderAll();
+      showToast(`Saved ${chosen.length} Mahima Vachan(s) individually!`);
     });
 
     // Section toggle inside Add/Edit modal

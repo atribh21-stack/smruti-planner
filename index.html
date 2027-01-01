@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=17" />
   <!-- PDF.js for client-side PDF text extraction (runs locally in browser, no upload to any server) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <!-- JSZip for client-side Word (.docx) text extraction (preserves full Gujarati Unicode) -->
@@ -139,13 +139,34 @@
   <div id="app-shell" class="app-shell hidden">
     <!-- Sidebar (Desktop) -->
     <aside class="sidebar">
-      <div class="sidebar-brand">
-        <div class="logo-ring sidebar-logo-ring">
-          <img src="logo.jpg" alt="Smruti" class="brand-photo-logo" />
-        </div>
-        <div>
-          <div class="brand-title">Smruti Planner</div>
-          <div class="brand-sub">સ્મૃતિ પ્લાનર</div>
+      <div class="profile-switch-wrap">
+        <button type="button" id="btn-sidebar-profile" class="sidebar-brand sidebar-brand-btn" title="Switch section: Smruti, MSM Prasangs, or Mahima Vachano" aria-haspopup="menu" aria-expanded="false">
+          <div class="logo-ring sidebar-logo-ring">
+            <img src="logo.jpg" alt="Smruti" class="brand-photo-logo" />
+          </div>
+          <div class="brand-text-col">
+            <div class="brand-title">Smruti Planner <span class="brand-caret">▾</span></div>
+            <div class="brand-sub" id="sidebar-active-label">🪔 Smruti (Default)</div>
+          </div>
+        </button>
+        <div id="profile-menu" class="profile-menu hidden" role="menu">
+          <button type="button" class="profile-menu-item active" data-profile-target="smruti" role="menuitem">
+            <span>🪔</span>
+            <div><strong>Smruti (Labh)</strong><small>Default diary &amp; memories</small></div>
+          </button>
+          <button type="button" class="profile-menu-item" data-profile-target="prasang" role="menuitem">
+            <span>🚩</span>
+            <div><strong>MSM Vicharan Prasangs</strong><small>Notebook prasangs &amp; vicharan</small></div>
+          </button>
+          <button type="button" class="profile-menu-item" data-profile-target="mahima" role="menuitem">
+            <span>🙏</span>
+            <div><strong>Mahima Vachano</strong><small>Add, bulk import &amp; rotate</small></div>
+          </button>
+          <div class="profile-menu-sep"></div>
+          <button type="button" class="profile-menu-item" data-profile-target="all" role="menuitem">
+            <span>✨</span>
+            <div><strong>All Combined</strong><small>Smruti + MSM Prasangs together</small></div>
+          </button>
         </div>
       </div>
 
@@ -155,8 +176,8 @@
 
       <!-- 3-Way Section Switcher: All / Smruti / MSM Vicharan Prasangs -->
       <div class="cat-switcher" id="cat-switcher" role="tablist" aria-label="Section filter">
-        <button type="button" class="cat-pill active" data-cat="all" role="tab" aria-selected="true">All</button>
-        <button type="button" class="cat-pill" data-cat="smruti" role="tab" aria-selected="false">🪔 Smruti</button>
+        <button type="button" class="cat-pill" data-cat="all" role="tab" aria-selected="false">All</button>
+        <button type="button" class="cat-pill active" data-cat="smruti" role="tab" aria-selected="true">🪔 Smruti</button>
         <button type="button" class="cat-pill" data-cat="prasang" role="tab" aria-selected="false">🚩 Prasang</button>
       </div>
 
@@ -255,9 +276,9 @@
     <main class="main-content">
       <!-- Top Bar -->
       <header class="topbar">
-        <div class="topbar-mobile-brand">
-          <img src="logo.jpg" alt="Smruti" class="mobile-logo-img" /> <strong>Smruti</strong>
-        </div>
+        <button type="button" id="btn-mobile-profile" class="topbar-mobile-brand topbar-profile-btn" title="Switch section" aria-haspopup="menu" aria-expanded="false">
+          <img src="logo.jpg" alt="Smruti" class="mobile-logo-img" /> <strong>Smruti ▾</strong>
+        </button>
         <div class="search-wrap">
           <span class="search-icon">🔍</span>
           <input type="search" id="global-search" placeholder="Search ⌘K — e.g. 'seva' finds 'સેવા', typos OK..." />
@@ -870,6 +891,23 @@
             </div>
           </form>
 
+          <div class="settings-card" style="margin-bottom:1.1rem;">
+            <h3>📥 Bulk Upload Mahima Vachano (.docx / .txt / Bullet Points)</h3>
+            <p class="muted small" style="margin-bottom:0.65rem;">Upload a Word <code>.docx</code> / <code>.txt</code> file or paste bulleted vachans below — each bullet point is automatically split into its own Mahima Vachan!</p>
+            <div class="btn-row" style="margin-top:0;margin-bottom:0.65rem;">
+              <input type="file" id="mahima-bulk-file" accept=".docx,.txt,.md" class="hidden" />
+              <button type="button" id="btn-mahima-bulk-file" class="btn btn-secondary btn-sm">📄 Upload .docx / .txt</button>
+              <input type="text" id="mahima-bulk-source" placeholder="Default source (optional, e.g. Vachanamrut)" class="select-input" style="flex:1;min-width:190px;" />
+            </div>
+            <textarea id="mahima-bulk-text" rows="4" placeholder="• First Mahima Vachan...&#10;• Second Mahima Vachan...&#10;• Third Mahima Vachan..."></textarea>
+            <div class="btn-row">
+              <button type="button" id="btn-mahima-bulk-parse" class="btn btn-primary btn-sm">Split &amp; Preview Bullets</button>
+              <button type="button" id="btn-mahima-bulk-save" class="btn btn-secondary btn-sm hidden">✅ Save Selected</button>
+              <button type="button" id="btn-mahima-bulk-clear" class="btn btn-ghost btn-sm hidden">Clear Preview</button>
+            </div>
+            <div id="mahima-bulk-preview" class="mahima-bulk-preview hidden"></div>
+          </div>
+
           <div id="mahima-list" class="mahima-list"></div>
         </section>
       </div>
@@ -1309,6 +1347,6 @@
   <script src="storage.js?v=4"></script>
   <script src="dateParser.js?v=9"></script>
   <script src="searchEngine.js?v=1"></script>
-  <script src="app.js?v=38"></script>
+  <script src="app.js?v=39"></script>
 </body>
 </html>
