@@ -303,11 +303,19 @@
 
   function updateProfileMenuUI() {
     const lbl = $('sidebar-active-label');
-    if (lbl) {
-      if (state.currentView === 'mahima') lbl.textContent = '🙏 Mahima Vachano';
-      else if (state.activeCategory === 'prasang') lbl.textContent = '🚩 MSM Prasangs';
-      else if (state.activeCategory === 'all') lbl.textContent = '✨ All Combined';
-      else lbl.textContent = '🪔 Smruti (Default)';
+    const mobLbl = document.querySelector('#btn-mobile-profile strong');
+    if (state.currentView === 'mahima') {
+      if (lbl) lbl.textContent = '🙏 Mahima Vachano';
+      if (mobLbl) mobLbl.textContent = 'Mahima ▾';
+    } else if (state.activeCategory === 'prasang') {
+      if (lbl) lbl.textContent = '🚩 MSM Prasangs';
+      if (mobLbl) mobLbl.textContent = 'Prasang ▾';
+    } else if (state.activeCategory === 'all') {
+      if (lbl) lbl.textContent = '✨ All Combined';
+      if (mobLbl) mobLbl.textContent = 'All ▾';
+    } else {
+      if (lbl) lbl.textContent = '🪔 Smruti (Default)';
+      if (mobLbl) mobLbl.textContent = 'Smruti ▾';
     }
     const cta = $('btn-new-smruti');
     if (cta) {
@@ -3044,6 +3052,11 @@
       e.stopPropagation();
       if (!profileMenu) return;
       const isHidden = profileMenu.classList.contains('hidden');
+      if (isHidden) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        profileMenu.style.top = `${Math.round(rect.bottom + 6)}px`;
+        profileMenu.style.left = `${Math.max(10, Math.min(Math.round(rect.left), window.innerWidth - 270))}px`;
+      }
       profileMenu.classList.toggle('hidden', !isHidden);
       $('btn-sidebar-profile')?.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
       $('btn-mobile-profile')?.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
@@ -3051,7 +3064,7 @@
     $('btn-sidebar-profile')?.addEventListener('click', toggleProfileMenu);
     $('btn-mobile-profile')?.addEventListener('click', toggleProfileMenu);
     document.addEventListener('click', (e) => {
-      if (profileMenu && !profileMenu.classList.contains('hidden') && !e.target.closest('.profile-switch-wrap') && !e.target.closest('#btn-mobile-profile')) {
+      if (profileMenu && !profileMenu.classList.contains('hidden') && !e.target.closest('#profile-menu') && !e.target.closest('#btn-sidebar-profile') && !e.target.closest('#btn-mobile-profile')) {
         profileMenu.classList.add('hidden');
         $('btn-sidebar-profile')?.setAttribute('aria-expanded', 'false');
         $('btn-mobile-profile')?.setAttribute('aria-expanded', 'false');
@@ -3069,7 +3082,11 @@
         }
         state.activeCategory = target || 'smruti';
         state.photosOnly = false;
-        switchView('today');
+        if (state.currentView === 'today') {
+          renderAll();
+        } else {
+          switchView('today');
+        }
       });
     });
 

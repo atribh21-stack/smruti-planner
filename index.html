@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=17" />
+  <link rel="stylesheet" href="styles.css?v=19" />
   <!-- PDF.js for client-side PDF text extraction (runs locally in browser, no upload to any server) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <!-- JSZip for client-side Word (.docx) text extraction (preserves full Gujarati Unicode) -->
@@ -149,25 +149,6 @@
             <div class="brand-sub" id="sidebar-active-label">🪔 Smruti (Default)</div>
           </div>
         </button>
-        <div id="profile-menu" class="profile-menu hidden" role="menu">
-          <button type="button" class="profile-menu-item active" data-profile-target="smruti" role="menuitem">
-            <span>🪔</span>
-            <div><strong>Smruti (Labh)</strong><small>Default diary &amp; memories</small></div>
-          </button>
-          <button type="button" class="profile-menu-item" data-profile-target="prasang" role="menuitem">
-            <span>🚩</span>
-            <div><strong>MSM Vicharan Prasangs</strong><small>Notebook prasangs &amp; vicharan</small></div>
-          </button>
-          <button type="button" class="profile-menu-item" data-profile-target="mahima" role="menuitem">
-            <span>🙏</span>
-            <div><strong>Mahima Vachano</strong><small>Add, bulk import &amp; rotate</small></div>
-          </button>
-          <div class="profile-menu-sep"></div>
-          <button type="button" class="profile-menu-item" data-profile-target="all" role="menuitem">
-            <span>✨</span>
-            <div><strong>All Combined</strong><small>Smruti + MSM Prasangs together</small></div>
-          </button>
-        </div>
       </div>
 
       <button id="btn-new-smruti" class="btn btn-primary btn-full sidebar-cta">
@@ -1340,6 +1321,27 @@
     </div>
   </div>
 
+  <!-- Floating Profile Section Switcher (works on BOTH desktop sidebar & mobile topbar) -->
+  <div id="profile-menu" class="profile-menu hidden" role="menu">
+    <button type="button" class="profile-menu-item active" data-profile-target="smruti" role="menuitem">
+      <span>🪔</span>
+      <div><strong>Smruti (Labh)</strong><small>Default diary &amp; memories</small></div>
+    </button>
+    <button type="button" class="profile-menu-item" data-profile-target="prasang" role="menuitem">
+      <span>🚩</span>
+      <div><strong>MSM Vicharan Prasangs</strong><small>Notebook prasangs &amp; vicharan</small></div>
+    </button>
+    <button type="button" class="profile-menu-item" data-profile-target="mahima" role="menuitem">
+      <span>🙏</span>
+      <div><strong>Mahima Vachano</strong><small>Add, bulk import &amp; rotate</small></div>
+    </button>
+    <div class="profile-menu-sep"></div>
+    <button type="button" class="profile-menu-item" data-profile-target="all" role="menuitem">
+      <span>✨</span>
+      <div><strong>All Combined</strong><small>Smruti + MSM Prasangs together</small></div>
+    </button>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
@@ -1347,6 +1349,6 @@
   <script src="storage.js?v=4"></script>
   <script src="dateParser.js?v=9"></script>
   <script src="searchEngine.js?v=1"></script>
-  <script src="app.js?v=39"></script>
+  <script src="app.js?v=41"></script>
 </body>
 </html>
