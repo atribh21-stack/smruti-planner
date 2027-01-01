@@ -1,14 +1,14 @@
 /* Smruti Planner — Offline Service Worker */
-const CACHE_NAME = 'smruti-planner-v44';
+const CACHE_NAME = 'smruti-planner-v45';
 const APP_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=20',
+  './styles.css?v=21',
   './crypto.js?v=3',
   './storage.js?v=4',
   './dateParser.js?v=10',
   './searchEngine.js?v=1',
-  './app.js?v=44',
+  './app.js?v=45',
   './manifest.json',
   './logo.jpg',
   './icon-192.png',

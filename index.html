@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20" />
+  <link rel="stylesheet" href="styles.css?v=21" />
   <!-- PDF.js for client-side PDF text extraction (runs locally in browser, no upload to any server) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <!-- JSZip for client-side Word (.docx) text extraction (preserves full Gujarati Unicode) -->
@@ -1427,6 +1427,37 @@
     </div>
   </div>
 
+  <!-- ======================== COMPARE DUPLICATE MODAL ======================== -->
+  <div id="compare-dup-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="compare-dup-modal"></div>
+    <div class="modal-dialog compare-dup-dialog">
+      <div class="modal-header">
+        <h3>⚖ Compare Duplicate Entry</h3>
+        <button class="icon-btn" data-close="compare-dup-modal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body compare-dup-body">
+        <div class="compare-pane">
+          <div class="compare-pane-head existing">Already in Your Vault</div>
+          <div id="compare-existing-meta" class="muted small"></div>
+          <h4 id="compare-existing-title" class="compare-title"></h4>
+          <div id="compare-existing-text" class="compare-text"></div>
+        </div>
+        <div class="compare-pane">
+          <div class="compare-pane-head incoming">New Import</div>
+          <div id="compare-new-meta" class="muted small"></div>
+          <h4 id="compare-new-title" class="compare-title"></h4>
+          <div id="compare-new-text" class="compare-text"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-compare-skip" class="btn btn-ghost btn-sm">Skip Duplicate</button>
+        <div class="modal-footer-right">
+          <button type="button" id="btn-compare-keep" class="btn btn-primary btn-sm">Keep Both</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
@@ -1434,6 +1465,6 @@
   <script src="storage.js?v=4"></script>
   <script src="dateParser.js?v=10"></script>
   <script src="searchEngine.js?v=1"></script>
-  <script src="app.js?v=44"></script>
+  <script src="app.js?v=45"></script>
 </body>
 </html>

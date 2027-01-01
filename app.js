@@ -413,11 +413,47 @@
     state.data.entries = state.data.entries.filter((e) => !ids.has(e.id));
   }
 
+  function findDuplicateEntry(candidate) {
+    const normBody = (candidate.body || '').trim().slice(0, 120).toLowerCase();
+    if (!normBody) return null;
+    return state.data.entries.find(
+      (e) => (e.date || '') === (candidate.date || '') && (e.body || '').trim().slice(0, 120).toLowerCase() === normBody
+    ) || null;
+  }
+
   function isDuplicateEntry(candidate) {
-    const normBody = candidate.body.trim().slice(0, 120).toLowerCase();
-    return state.data.entries.some(
-      (e) => (e.date || '') === (candidate.date || '') && e.body.trim().slice(0, 120).toLowerCase() === normBody
-    );
+    return Boolean(findDuplicateEntry(candidate));
+  }
+
+  function openCompareDuplicateModal(idx) {
+    const item = state.importPreview?.[idx];
+    if (!item) return;
+    const existing = (item.dupEntryId && state.data.entries.find((e) => e.id === item.dupEntryId)) || findDuplicateEntry(item);
+    if (!existing) {
+      showToast('Original entry not found — may have been removed.');
+      return;
+    }
+    state.compareDupIdx = idx;
+
+    const exCat = getEntryCategory(existing) === 'prasang' ? '🚩 MSM Prasang' : '🪔 Smruti';
+    $('compare-existing-meta').textContent = [
+      formatDisplayDate(existing.date),
+      exCat,
+      existing.location ? `📍 ${existing.location}` : '',
+      existing.photos?.length ? `📷 ${existing.photos.length}` : '',
+    ].filter(Boolean).join(' • ');
+    $('compare-existing-title').textContent = existing.title || '';
+    $('compare-existing-text').innerHTML = existing.bodyHtml || formatAutoStyledPlainText(existing.body || '');
+
+    $('compare-new-meta').textContent = [
+      formatDisplayDate(item.date),
+      item.location ? `📍 ${item.location}` : '',
+      item.photos?.length ? `📷 ${item.photos.length}` : '',
+    ].filter(Boolean).join(' • ');
+    $('compare-new-title').textContent = item.title || '';
+    $('compare-new-text').innerHTML = formatAutoStyledPlainText(item.body || '');
+
+    $('compare-dup-modal')?.classList.remove('hidden');
   }
 
   function setPendingSync(flag) {
@@ -1616,7 +1652,7 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
-  const APP_VERSION = 'v44';
+  const APP_VERSION = 'v45';
   const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
   function generateRecoveryKey() {
@@ -2216,14 +2252,18 @@
     const defaultYear = Number($('import-default-year').value) || new Date().getFullYear();
     const manualPhotoMode = ($('import-photo-mode')?.value || 'exact') === 'manual';
     const parsed = SmrutiDateParser.parseText(text, defaultYear);
-    state.importPreview = parsed.map((item) => ({
-      ...item,
-      photos: manualPhotoMode
-        ? []
-        : (item.photoIndices || []).map((idx) => state.extractedPhotos[idx]).filter(Boolean),
-      selected: true,
-      duplicate: isDuplicateEntry(item),
-    }));
+    state.importPreview = parsed.map((item) => {
+      const dup = findDuplicateEntry(item);
+      return {
+        ...item,
+        photos: manualPhotoMode
+          ? []
+          : (item.photoIndices || []).map((idx) => state.extractedPhotos[idx]).filter(Boolean),
+        selected: !dup,
+        duplicate: Boolean(dup),
+        dupEntryId: dup?.id || '',
+      };
+    });
     renderImportPreview();
   }
 
@@ -2269,7 +2309,7 @@
         '<span class="badge badge-none">No date</span>';
 
       const statusBadge = item.duplicate
-        ? '<span class="badge badge-dup">Duplicate?</span>'
+        ? `<span class="badge badge-dup">Duplicate?</span><div><button type="button" class="btn btn-secondary row-view-btn" data-cmp-idx="${idx}">⚖ Compare</button></div>`
         : '<span class="badge badge-full">New</span>';
 
       const showDistinctTitle = item.title && item.title.trim() !== item.body.trim() && !item.body.trim().startsWith(item.title.trim());
@@ -2294,6 +2334,9 @@
       `;
       tr.querySelectorAll('.preview-photo-chip img').forEach((img) => {
         img.addEventListener('click', () => openLightbox(item.photos, Number(img.dataset.ppIdx)));
+      });
+      tr.querySelectorAll('[data-cmp-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => openCompareDuplicateModal(Number(btn.dataset.cmpIdx)));
       });
       tr.querySelectorAll('[data-mv]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -3287,6 +3330,26 @@
         errEl.textContent = 'Invalid Recovery Key for this account. Please double-check and try again.';
         errEl.classList.remove('hidden');
       }
+    });
+
+    // Compare duplicate modal buttons
+    $('btn-compare-skip')?.addEventListener('click', () => {
+      const idx = state.compareDupIdx;
+      if (idx !== undefined && state.importPreview?.[idx]) {
+        state.importPreview[idx].selected = false;
+        renderImportPreview();
+      }
+      $('compare-dup-modal')?.classList.add('hidden');
+      showToast('Marked to skip duplicate.');
+    });
+    $('btn-compare-keep')?.addEventListener('click', () => {
+      const idx = state.compareDupIdx;
+      if (idx !== undefined && state.importPreview?.[idx]) {
+        state.importPreview[idx].selected = true;
+        renderImportPreview();
+      }
+      $('compare-dup-modal')?.classList.add('hidden');
+      showToast('Marked to keep both entries.');
     });
 
     // Redirect cleanly to Mahima bulk importer when user chooses Mahima in PDF Import dropdown
