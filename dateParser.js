@@ -52,8 +52,10 @@
   const MONTH_KEYS = Object.keys(MONTH_MAP).sort((a, b) => b.length - a.length);
   const MONTH_PATTERN = MONTH_KEYS.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
 
-  // Strip optional Gujarati date prefixes ("તા.", "તારીખ:") and English/Gujarati weekdays ("Saturday,", "શનિવાર,")
+  // Strip optional leading calendar/bullet emojis and Gujarati date prefixes ("📅 તારીખ:", "તા.", "Date:")
+  const RE_LEADING_DECOR = /^[\s\u{1F4C5}\u{1F4C6}\u{1F5D3}\u{1F5D2}\u{1F4CC}\u{1F4CD}\u{1F539}\u{1F538}\u{2728}\u{1F64F}\u{1FA94}\uFE0F•●○▪▫▸▹#]+/u;
   const RE_GU_DATE_PREFIX = /^(?:\s*(?:તારીખ|તા\.?|દિવસ|Date)\s*[:\-–—]?\s*)+/i;
+  const RE_LOCATION_LINE = /^(?:[\s\u{1F4CD}\uFE0F•\-*]*)(?:સ્થાન|સ્થળ|Location|Place)\s*[:\-–—]\s*(.+)$/iu;
   const RE_WEEKDAY_PREFIX = /^\s*(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|સોમવાર|મંગળવાર|બુધવાર|ગુરુવાર|શુક્રવાર|શનિવાર|રવિવાર|સોમ|મંગળ|બુધ|ગુરુ|શુક્ર|શનિ|રવિ)[,.\s\-–—]+/i;
 
   // ISO YYYY-MM-DD or YYYY/MM/DD
@@ -147,6 +149,7 @@
     if (!trimmed || RE_PAGE_FOOTER.test(trimmed)) return null;
 
     const line = collapseSpacedLetters(normalizeDigits(trimmed))
+      .replace(RE_LEADING_DECOR, '')
       .replace(RE_GU_DATE_PREFIX, '')
       .replace(RE_WEEKDAY_PREFIX, '')
       .replace(RE_GU_DATE_PREFIX, '');
@@ -354,8 +357,25 @@
           photoTokens.push(Number(idx));
           return '';
         })
+        .split('\n')
+        .map((ln) => ln.replace(/[ \t]{2,}/g, ' ').trimEnd())
+        .join('\n')
+        .replace(/(?:^|\n)[ \t]*-{3,}[ \t]*(?:\n[ \t]*-{3,}[ \t]*)+/g, '\n---')
         .replace(/\n{3,}/g, '\n\n')
         .trim();
+
+      // Auto-detect optional "📍 સ્થાન: સારંગપુર" or "Location: Robbinsville" line
+      let detectedLocation = current.location || '';
+      if (!detectedLocation) {
+        const firstLines = cleanBody.split('\n').slice(0, 6);
+        for (const ln of firstLines) {
+          const lm = ln.trim().match(RE_LOCATION_LINE);
+          if (lm && lm[1]) {
+            detectedLocation = lm[1].trim();
+            break;
+          }
+        }
+      }
 
       if (cleanBody.length > 0 || photoTokens.length > 0) {
         const body = cleanBody || (photoTokens.length ? '📷 Photo memory' : '');
@@ -369,6 +389,7 @@
           confidence: current.confidence,
           stars: current.stars || 0,
           autoTags: current.autoTags || [],
+          location: detectedLocation,
           photoIndices: photoTokens,
           body,
           title: derivedTitle,

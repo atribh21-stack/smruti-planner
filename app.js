@@ -3900,7 +3900,7 @@
           title: item.title || '',
           body: item.body,
           quote: '',
-          location: defaultLoc,
+          location: item.location || defaultLoc,
           tags: mergedTags,
           photos: item.photos ? [...item.photos] : [],
           createdAt: new Date().toISOString(),
