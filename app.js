@@ -1616,9 +1616,97 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
+  const APP_VERSION = 'v44';
+  const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+  function generateRecoveryKey() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    const chars = Array.from(bytes, (b) => RECOVERY_ALPHABET[b % RECOVERY_ALPHABET.length]);
+    return `SMRUTI-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8, 12).join('')}-${chars.slice(12, 16).join('')}`;
+  }
+
+  async function saveRecoveryBoxForPassword(password) {
+    if (!state.vaultRecord || !password) return null;
+    const recoveryKey = generateRecoveryKey();
+    const normKey = recoveryKey.trim().toUpperCase().replace(/\s+/g, '');
+    const wrap = await SmrutiCrypto.createVault({ pw: password, user: state.username || 'main' }, normKey, 'recovery');
+    state.vaultRecord.recoveryBox = wrap.record;
+    await SmrutiStorage.saveVaultRecord(state.vaultRecord, state.username);
+    return recoveryKey;
+  }
+
+  function openRecoverySaveModal(recoveryKey) {
+    const el = $('recovery-key-display');
+    if (el) el.textContent = recoveryKey;
+    $('recovery-save-modal')?.classList.remove('hidden');
+  }
+
+  function formatAutoStyledPlainText(rawText) {
+    const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+    const emojiHeadRe = /^(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?\s*)/u;
+    let html = '';
+    for (const rawLine of lines) {
+      const t = rawLine.trim();
+      if (!t) {
+        html += '<div style="height:0.55rem;"></div>';
+        continue;
+      }
+      if (/^-{3,}$/.test(t)) {
+        html += '<hr class="viewer-auto-hr" />';
+        continue;
+      }
+      if (t.startsWith('>')) {
+        html += `<blockquote class="viewer-auto-quote">${escapeHTML(t.replace(/^>\s*/, ''))}</blockquote>`;
+        continue;
+      }
+      if (emojiHeadRe.test(t) && t.length <= 72) {
+        html += `<div class="viewer-auto-heading">${escapeHTML(t)}</div>`;
+        continue;
+      }
+      html += `<div>${escapeHTML(rawLine)}</div>`;
+    }
+    return html;
+  }
+
+  function updateVersionAndSyncStatus() {
+    const lastISO = state.data?.settings?.lastBackupOrSyncAt || '';
+    const lastTxt = lastISO
+      ? `Synced ${new Date(lastISO).toLocaleDateString()} ${new Date(lastISO).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+      : 'Not synced yet';
+    const sv = $('sidebar-version-label');
+    if (sv) sv.textContent = `${APP_VERSION} • ${lastISO ? new Date(lastISO).toLocaleDateString() : 'Local'}`;
+    const setEl = $('settings-version-sync');
+    if (setEl) setEl.innerHTML = `App <strong>${APP_VERSION}</strong> • ${escapeHTML(lastTxt)}`;
+
+    // 7-day backup reminder banner
+    const banner = $('backup-reminder-banner');
+    if (!banner) return;
+    const count = (state.data?.entries || []).length;
+    const dismissed = sessionStorage.getItem('smruti_backup_reminder_dismissed') === '1';
+    if (dismissed || count < 5) {
+      banner.classList.add('hidden');
+      return;
+    }
+    const ageMs = lastISO ? (Date.now() - new Date(lastISO).getTime()) : Infinity;
+    const sevenDays = 7 * 24 * 60 * 60 * 1000;
+    if (ageMs >= sevenDays) {
+      const txtEl = $('backup-reminder-text');
+      if (txtEl) {
+        txtEl.textContent = lastISO
+          ? `Last backup/sync was ${Math.floor(ageMs / (24 * 60 * 60 * 1000))} days ago — sync to Drive or download a backup to stay safe.`
+          : 'You have smrutis saved locally — sync to Google Drive or download a backup so you never lose them.';
+      }
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  }
+
   function renderAll() {
     updateBadges();
     updateProfileMenuUI();
+    updateVersionAndSyncStatus();
     renderSidebarCollections();
     renderTodayView();
     if (state.currentView === 'calendar') renderCalendarView();
@@ -1799,7 +1887,7 @@
     if (entry.bodyHtml) {
       vText.innerHTML = entry.bodyHtml;
     } else {
-      vText.textContent = entry.body || '';
+      vText.innerHTML = formatAutoStyledPlainText(entry.body || '');
     }
 
     const qEl = $('viewer-quote');
@@ -2834,6 +2922,11 @@
     a.download = `smruti-vault-backup-${toTodayISO()}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
+    if (state.data?.settings) {
+      state.data.settings.lastBackupOrSyncAt = new Date().toISOString();
+      await persistVault();
+      updateVersionAndSyncStatus();
+    }
     showToast('Encrypted backup downloaded.');
   }
 
@@ -2951,8 +3044,10 @@
       state.vaultRecord = record;
       state.data = initialData;
       saveSessionUnlock(pw);
-      onVaultUnlocked();
+      const newRecoveryKey = await saveRecoveryBoxForPassword(pw);
+      await onVaultUnlocked();
       showToast(`Welcome, ${username}! Account created.`);
+      if (newRecoveryKey) openRecoverySaveModal(newRecoveryKey);
 
       // Automatically connect their Google Drive using their email hint
       if (autoDrive && window.google?.accounts?.oauth2) {
@@ -3088,6 +3183,110 @@
           switchView('today');
         }
       });
+    });
+
+    // 7-Day Backup Reminder & Recovery Key Controls
+    $('btn-reminder-dismiss')?.addEventListener('click', () => {
+      try { sessionStorage.setItem('smruti_backup_reminder_dismissed', '1'); } catch {}
+      $('backup-reminder-banner')?.classList.add('hidden');
+    });
+    $('btn-reminder-sync')?.addEventListener('click', () => {
+      if (state.driveToken) driveSmartSync();
+      else switchView('settings');
+    });
+    $('btn-generate-recovery')?.addEventListener('click', async () => {
+      let pw = null;
+      try { pw = sessionStorage.getItem('smruti_session_pw'); } catch {}
+      if (!pw) pw = prompt('Confirm your current vault password to generate a Recovery Key:');
+      if (!pw) return;
+      try {
+        await SmrutiCrypto.unlockVault(state.vaultRecord, pw);
+        const key = await saveRecoveryBoxForPassword(pw);
+        if (key) {
+          openRecoverySaveModal(key);
+          const msg = $('recovery-status-msg');
+          if (msg) {
+            msg.textContent = '✅ Recovery Key generated & saved encrypted inside your vault!';
+            msg.classList.remove('hidden');
+          }
+        }
+      } catch {
+        showToast('Incorrect password — could not generate Recovery Key.');
+      }
+    });
+    $('btn-copy-recovery')?.addEventListener('click', async () => {
+      const k = $('recovery-key-display')?.textContent?.trim() || '';
+      if (!k) return;
+      try {
+        await navigator.clipboard.writeText(k);
+        showToast('Recovery Key copied! Store it safely.');
+      } catch {
+        showToast('Select and copy the key manually.');
+      }
+    });
+    $('btn-download-recovery')?.addEventListener('click', () => {
+      const k = $('recovery-key-display')?.textContent?.trim() || '';
+      if (!k) return;
+      const blob = new Blob(
+        [`Smruti Planner — Password Recovery Key\n\nAccount: ${state.username || 'main'}\nKey: ${k}\n\nKeep this file private. Use it under "Forgot Password?" on Sign In to reset your password without losing any smrutis.\n`],
+        { type: 'text/plain' }
+      );
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `smruti-recovery-key-${state.username || 'vault'}.txt`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast('Recovery Key downloaded (.txt).');
+    });
+    $('btn-forgot-password')?.addEventListener('click', () => {
+      $('forgot-pw-error')?.classList.add('hidden');
+      $('forgot-pw-modal')?.classList.remove('hidden');
+    });
+    $('forgot-pw-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('forgot-pw-error');
+      const rawKey = ($('forgot-recovery-key')?.value || '').trim().toUpperCase().replace(/\s+/g, '');
+      const newPw = $('forgot-new-pw')?.value || '';
+      const cfPw = $('forgot-confirm-pw')?.value || '';
+      if (newPw.length < 4) {
+        errEl.textContent = 'New password must be at least 4 characters.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (newPw !== cfPw) {
+        errEl.textContent = 'New passwords do not match.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      try {
+        const username = SmrutiStorage.normUser($('unlock-username')?.value || '');
+        const rec = await SmrutiStorage.getVaultRecord(username);
+        if (!rec || !rec.recoveryBox) {
+          errEl.textContent = 'No Recovery Key found on this vault yet. Sign in and generate one under Settings → Recovery Key.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        const wrap = await SmrutiCrypto.unlockVault(rec.recoveryBox, rawKey);
+        const oldPw = wrap.data?.pw;
+        if (!oldPw) throw new Error('Invalid recovery box');
+        const dec = await SmrutiCrypto.unlockVault(rec, oldPw);
+        const { key, saltB64, record: freshRec } = await SmrutiCrypto.createVault(dec.data, newPw, rec.hint || '');
+        state.username = username;
+        state.cryptoKey = key;
+        state.saltB64 = saltB64;
+        state.vaultRecord = freshRec;
+        state.data = dec.data;
+        await SmrutiStorage.saveVaultRecord(freshRec, username);
+        const rotatedKey = await saveRecoveryBoxForPassword(newPw);
+        saveSessionUnlock(newPw);
+        $('forgot-pw-modal')?.classList.add('hidden');
+        await onVaultUnlocked();
+        showToast('Password reset successfully! Your smrutis are intact.');
+        if (rotatedKey) openRecoverySaveModal(rotatedKey);
+      } catch {
+        errEl.textContent = 'Invalid Recovery Key for this account. Please double-check and try again.';
+        errEl.classList.remove('hidden');
+      }
     });
 
     // Redirect cleanly to Mahima bulk importer when user chooses Mahima in PDF Import dropdown
@@ -4739,6 +4938,10 @@ ${entries.map((e) => `
       const json = await res.json();
       state.driveFileId = json.id;
       setPendingSync(false);
+      if (state.data?.settings) {
+        state.data.settings.lastBackupOrSyncAt = new Date().toISOString();
+        updateVersionAndSyncStatus();
+      }
       const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       updateDriveUI('synced', `Synced at ${t}`);
       if (!silent) showDriveMsg(`Synced to My Drive / Smruti Planner at ${t}!`, true);
