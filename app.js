@@ -23,6 +23,7 @@
       },
     },
     currentView: 'today',
+    viewHistory: [],
     activeCategory: 'smruti', // 'smruti' (default) | 'prasang' | 'all'
     mahimaBulkPreview: [],
     searchQuery: '',
@@ -1652,7 +1653,7 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
-  const APP_VERSION = 'v47';
+  const APP_VERSION = 'v48';
   const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
   function generateRecoveryKey() {
@@ -1756,8 +1757,44 @@
     if (state.currentView === 'settings') populateExportYears();
   }
 
-  function switchView(viewName) {
-    if (state.currentView === viewName && viewName !== 'all') return;
+  function updateBackButtonUI() {
+    const btn = $('btn-nav-back');
+    if (!btn) return;
+    btn.classList.toggle('hidden', !state.viewHistory || state.viewHistory.length === 0);
+  }
+
+  function goBack() {
+    // 1. If any modal is open, close the topmost one first
+    const openModals = Array.from(document.querySelectorAll('.modal:not(.hidden)'));
+    if (openModals.length) {
+      openModals[openModals.length - 1].classList.add('hidden');
+      return;
+    }
+    // 2. Otherwise pop the previous view from viewHistory
+    if (state.viewHistory && state.viewHistory.length > 0) {
+      const prev = state.viewHistory.pop();
+      state.photosOnly = Boolean(prev.photosOnly);
+      if (prev.category) state.activeCategory = prev.category;
+      switchView(prev.view || 'today', { fromBack: true });
+      return;
+    }
+    updateBackButtonUI();
+  }
+
+  function switchView(viewName, { fromBack = false } = {}) {
+    if (state.currentView === viewName && viewName !== 'all' && !fromBack) return;
+    if (!fromBack && state.currentView && state.currentView !== viewName) {
+      if (!Array.isArray(state.viewHistory)) state.viewHistory = [];
+      state.viewHistory.push({
+        view: state.currentView,
+        category: state.activeCategory,
+        photosOnly: Boolean(state.photosOnly),
+      });
+      if (state.viewHistory.length > 25) state.viewHistory.shift();
+      try {
+        history.pushState({ smrutiView: viewName }, '');
+      } catch {}
+    }
     if (viewName !== 'all') state.photosOnly = false;
     state.currentView = viewName;
     document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
@@ -1767,6 +1804,7 @@
     document.querySelectorAll('.nav-item, .mobile-nav-item').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === viewName);
     });
+    updateBackButtonUI();
     renderAll();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -3166,6 +3204,13 @@
     $('restore-file-input').addEventListener('change', (e) => {
       if (e.target.files[0]) restoreBackupFile(e.target.files[0]);
       e.target.value = '';
+    });
+
+    // Back button & browser/phone Back gesture support
+    $('btn-nav-back')?.addEventListener('click', goBack);
+    window.addEventListener('popstate', () => {
+      if (!$('auth-screen')?.classList.contains('hidden')) return;
+      goBack();
     });
 
     // Navigation

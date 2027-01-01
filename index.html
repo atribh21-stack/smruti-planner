@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
   <!-- PDF.js for client-side PDF text extraction (runs locally in browser, no upload to any server) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <!-- JSZip for client-side Word (.docx) text extraction (preserves full Gujarati Unicode) -->
@@ -262,6 +262,9 @@
     <main class="main-content">
       <!-- Top Bar -->
       <header class="topbar">
+        <button type="button" id="btn-nav-back" class="btn btn-ghost btn-sm nav-back-btn hidden" title="Go back to previous view" aria-label="Go back">
+          ← Back
+        </button>
         <button type="button" id="btn-mobile-profile" class="topbar-mobile-brand topbar-profile-btn" title="Switch section" aria-haspopup="menu" aria-expanded="false">
           <img src="logo.jpg" alt="Smruti" class="mobile-logo-img" /> <strong>Smruti ▾</strong>
         </button>
@@ -1470,6 +1473,6 @@
   <script src="storage.js?v=4"></script>
   <script src="dateParser.js?v=11"></script>
   <script src="searchEngine.js?v=1"></script>
-  <script src="app.js?v=47"></script>
+  <script src="app.js?v=48"></script>
 </body>
 </html>
