@@ -342,6 +342,69 @@
    * Parse raw text into structured smruti entries.
    * Strips page footers & pure-punctuation noise lines, merges duplicate empty headers.
    */
+  const KNOWN_LOCATIONS = [
+    ['Robbinsville', /\brobbinsville\b|રોબિન્સવિલ/i],
+    ['Sarangpur', /\bsarangpur\b|સારંગપુર/i],
+    ['Ahmedabad', /\b(?:ahmedabad|amdavad)\b|અમદાવાદ/i],
+    ['Bochasan', /\bbochasan\b|બોચાસણ/i],
+    ['Gondal', /\bgondal\b|ગોંડલ/i],
+    ['Gadhada', /\bgadhada\b|ગઢડા/i],
+    ['Atladara', /\batladara\b|અટલાદરા/i],
+    ['Vadodara', /\b(?:vadodara|baroda)\b|વડોદરા/i],
+    ['London', /\b(?:london|neasden)\b|લંડન/i],
+    ['Mumbai', /\b(?:mumbai|bombay|dadar)\b|મુંબઈ|દાદર/i],
+    ['Toronto', /\btoronto\b|ટોરોન્ટો/i],
+    ['Chicago', /\bchicago\b|શિકાગો/i],
+    ['Houston', /\bhouston\b|હ્યુસ્ટન/i],
+    ['Atlanta', /\batlanta\b|એટલાન્ટા/i],
+    ['Dallas', /\bdallas\b|ડલ્લાસ/i],
+    ['Edison', /\bedison\b|એડિસન/i],
+    ['Abu Dhabi', /\babu\s*dhabi\b|અબુ\s*ધાબી/i],
+    ['Nairobi', /\bnairobi\b|નૈરોબી/i],
+    ['Sydney', /\bsydney\b|સિડની/i],
+    ['Sankari', /\bsankari\b|સાંકરી/i],
+    ['Selvas', /\b(?:selvas|silvassa)\b|સેલવાસ/i],
+    ['Valsad', /\bvalsad\b|વલસાડ/i],
+    ['Surat', /\bsurat\b|સુરત/i],
+    ['Rajkot', /\brajkot\b|રાજકોટ/i],
+    ['Tithal', /\btithal\b|તીથલ/i],
+    ['Chansad', /\bchansad\b|ચાણસદ/i],
+    ['Nadiad', /\bnadiad\b|નડિયાદ/i],
+    ['Vadtal', /\bvadtal\b|વડતાલ/i],
+    ['Gandhinagar', /\bgandhinagar\b|ગાંધીનગર/i],
+    ['Bhavnagar', /\bbhavnagar\b|ભાવનગર/i],
+    ['Anand', /\banand\b|આણંદ/i],
+    ['Navsari', /\bnavsari\b|નવસારી/i],
+    ['Bharuch', /\bbharuch\b|ભરૂચ/i],
+    ['Mahemdavad', /\bmahemdavad\b|મહેમદાવાદ/i],
+    ['Jamnagar', /\bjamnagar\b|જામનગર/i],
+    ['Junagadh', /\bjunagadh\b|જૂનાગઢ/i],
+    ['Mehsana', /\bmehsana\b|મહેસાણા/i],
+    ['Sankalp', null], // placeholder never matched
+  ].filter(([, re]) => re);
+
+  function detectLocationInText(title = '', body = '') {
+    const combined = `${title || ''}\n${body || ''}`;
+    const lines = combined.split('\n');
+    // 1. Explicit "📍 સ્થાન: સારંગપુર" or "Location: Robbinsville" line
+    for (const ln of lines) {
+      const lm = ln.trim().match(RE_LOCATION_LINE);
+      if (lm && lm[1]) {
+        const cleaned = lm[1].replace(/[.,;]+$/, '').trim();
+        if (cleaned.length >= 2 && cleaned.length <= 45) return cleaned;
+      }
+    }
+    // 2. Known satsang/mandir/city names (check title first, then body)
+    const searchOrder = [title || '', lines.slice(0, 8).join('\n'), body || ''];
+    for (const chunk of searchOrder) {
+      if (!chunk) continue;
+      for (const [label, re] of KNOWN_LOCATIONS) {
+        if (re.test(chunk)) return label;
+      }
+    }
+    return '';
+  }
+
   function parseText(text, defaultYear = new Date().getFullYear(), options = {}) {
     const cleanNoise = options.cleanNoise !== false;
     const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
@@ -364,18 +427,8 @@
         .replace(/\n{3,}/g, '\n\n')
         .trim();
 
-      // Auto-detect optional "📍 સ્થાન: સારંગપુર" or "Location: Robbinsville" line
-      let detectedLocation = current.location || '';
-      if (!detectedLocation) {
-        const firstLines = cleanBody.split('\n').slice(0, 6);
-        for (const ln of firstLines) {
-          const lm = ln.trim().match(RE_LOCATION_LINE);
-          if (lm && lm[1]) {
-            detectedLocation = lm[1].trim();
-            break;
-          }
-        }
-      }
+      // Auto-detect explicit location line OR known satsang/mandir/city mentioned in title/body
+      const detectedLocation = current.location || detectLocationInText(current.title || '', cleanBody);
 
       if (cleanBody.length > 0 || photoTokens.length > 0) {
         const body = cleanBody || (photoTokens.length ? '📷 Photo memory' : '');
@@ -449,6 +502,7 @@
 
   return {
     detectDateLine,
+    detectLocationInText,
     parseText,
     normalizeDigits,
     isNoiseLine,

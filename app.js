@@ -1652,7 +1652,7 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
-  const APP_VERSION = 'v45';
+  const APP_VERSION = 'v46';
   const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
   function generateRecoveryKey() {
@@ -4237,6 +4237,40 @@
 
     $('btn-apply-batch-loc').addEventListener('click', () => openBatchLocationPreview('batch'));
     $('btn-apply-empty-loc').addEventListener('click', () => openBatchLocationPreview('empty'));
+    $('btn-auto-detect-locs')?.addEventListener('click', async () => {
+      if (!window.SmrutiDateParser?.detectLocationInText) {
+        showToast('Location detector not loaded yet.');
+        return;
+      }
+      const matches = [];
+      state.data.entries.forEach((e) => {
+        if ((e.location || '').trim()) return;
+        const found = SmrutiDateParser.detectLocationInText(e.title || '', e.body || '');
+        if (found) matches.push({ entry: e, loc: found });
+      });
+      if (!matches.length) {
+        showToast('No new locations detected in entries with blank location.');
+        return;
+      }
+      const sample = matches
+        .slice(0, 8)
+        .map((m) => `• ${formatDisplayDate(m.entry.date)} → ${m.loc}`)
+        .join('\n');
+      const more = matches.length > 8 ? `\n…and ${matches.length - 8} more.` : '';
+      if (!confirm(`Found locations for ${matches.length} entry(s):\n\n${sample}${more}\n\nApply these locations now? (Existing locations will NOT be changed.)`)) {
+        return;
+      }
+      const now = new Date().toISOString();
+      matches.forEach(({ entry, loc }) => {
+        entry.location = loc;
+        entry.updatedAt = now;
+      });
+      await persistVault();
+      populateLocationHelpers();
+      updateBatchLocationSubtitle();
+      renderAll();
+      showToast(`Updated location for ${matches.length} entry(s)!`);
+    });
 
     $('btn-delete-last-batch').addEventListener('click', async () => {
       const batchIds = new Set(state.data.settings?.lastImportBatch || []);
