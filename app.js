@@ -1652,7 +1652,7 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
-  const APP_VERSION = 'v46';
+  const APP_VERSION = 'v47';
   const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
   function generateRecoveryKey() {

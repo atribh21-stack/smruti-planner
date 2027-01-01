@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smruti Planner — New User Quick Start Guide (માર્ગદર્શિકા)</title>
+  <meta name="theme-color" content="#b85d19" />
+  <link rel="icon" href="logo.jpg" />
+  <style>
+    :root {
+      --bg: #fdf8f1;
+      --surface: #ffffff;
+      --surface-alt: #f6ecde;
+      --border: #e6d5bf;
+      --text: #2c2117;
+      --muted: #6e5a46;
+      --accent: #b85d19;
+      --accent-soft: #fae9d5;
+      --success: #1b6b45;
+      --success-soft: #e4f4ec;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans Gujarati', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.62;
+    }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 3.5rem;
+    }
+    .hero {
+      background: linear-gradient(135deg, #fffaf2 0%, #fae9d5 100%);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 2rem 1.75rem;
+      text-align: center;
+      margin-bottom: 1.5rem;
+    }
+    .logo {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 3px solid var(--accent);
+      box-shadow: 0 6px 18px rgba(184, 93, 25, 0.2);
+      margin-bottom: 0.75rem;
+    }
+    h1 { margin: 0 0 0.25rem; font-size: 1.75rem; }
+    .gu-sub { color: var(--accent); font-weight: 600; font-size: 1rem; margin: 0 0 0.75rem; }
+    .hero p { max-width: 580px; margin: 0 auto 1.2rem; color: var(--muted); }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.65rem;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.6rem 1.15rem;
+      border-radius: 10px;
+      font: inherit;
+      font-weight: 600;
+      font-size: 0.92rem;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--border);
+    }
+    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-secondary { background: var(--surface); color: var(--text); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.3rem 1.45rem;
+      margin-bottom: 1.1rem;
+      box-shadow: 0 2px 8px rgba(44, 33, 23, 0.04);
+    }
+    .card h2 {
+      margin: 0 0 0.65rem;
+      font-size: 1.15rem;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .steps { margin: 0; padding-left: 1.25rem; }
+    .steps li, ul li { margin-bottom: 0.45rem; }
+    ul { margin: 0.25rem 0 0; padding-left: 1.25rem; }
+    .callout {
+      background: var(--accent-soft);
+      border-left: 4px solid var(--accent);
+      border-radius: 0 10px 10px 0;
+      padding: 0.75rem 1rem;
+      margin-top: 0.75rem;
+      font-size: 0.92rem;
+    }
+    .callout-safe {
+      background: var(--success-soft);
+      border-left: 4px solid var(--success);
+      border-radius: 0 10px 10px 0;
+      padding: 0.75rem 1rem;
+      margin-top: 0.75rem;
+      font-size: 0.92rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85em;
+      background: var(--surface-alt);
+      padding: 0.1rem 0.35rem;
+      border-radius: 5px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.85rem;
+      margin-top: 0.5rem;
+    }
+    .mini-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.75rem 0.9rem;
+      font-size: 0.9rem;
+    }
+    .mini-box strong { display: block; margin-bottom: 0.2rem; }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 2rem;
+    }
+    @media (max-width: 640px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .hero { padding: 1.4rem 1.1rem; }
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; }
+      .card, .hero { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <img src="logo.jpg" alt="Smruti Planner Logo" class="logo" />
+      <h1>Smruti Planner — New User Guide</h1>
+      <p class="gu-sub">સ્મૃતિ પ્લાનર — નવા વપરાશકર્તા માટે સરળ માર્ગદર્શિકા</p>
+      <p>
+        A private, encrypted satsang diary for remembering Guru <em>labh</em>, <strong>MSM Vicharan Prasangs</strong>,
+        and <strong>Mahima Vachano</strong>. Everything is encrypted on your device and synced only to <em>your own</em> Google Drive.
+      </p>
+      <div class="actions no-print">
+        <a href="./" class="btn btn-primary">← Open Smruti Planner</a>
+        <button type="button" class="btn btn-secondary" onclick="window.print()">🖨️ Print / Save PDF</button>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>1. Create Your Private Account (1 Minute)</h2>
+      <ol class="steps">
+        <li>Open <strong><a href="./">atribh21-stack.github.io/smruti-planner</a></strong> (always bookmark/use this <strong>one</strong> link on every device).</li>
+        <li>Click the <strong>Create Account</strong> tab.</li>
+        <li>Enter a <strong>Username</strong>, your <strong>Google Email</strong>, and a strong <strong>Password</strong> (min 4 characters).</li>
+        <li>Click <strong>Create Account &amp; Connect Drive</strong>.</li>
+        <li><strong>Save your Recovery Key:</strong> A popup displays a secret code (<code>SMRUTI-XXXX-XXXX-XXXX-XXXX</code>). Tap <strong>Copy</strong> or <strong>Download .txt</strong> and store it safely. If you ever forget your password, click <strong>Forgot Password?</strong> on Sign In to reset it with <strong>zero data loss</strong>.</li>
+      </ol>
+      <div class="callout-safe">
+        <strong>100% Private &amp; Zero-Server:</strong> Your notes, photos, and API keys are encrypted locally using <strong>AES-256-GCM</strong>. Nothing is stored on GitHub or Netlify — not even Google can read your encrypted vault!
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Add to Your iPhone / iPad Home Screen</h2>
+      <div class="grid-2">
+        <div class="mini-box">
+          <strong>iPhone / iPad (Safari)</strong>
+          1. Open the link in <strong>Safari</strong>.<br />
+          2. Tap <strong>Share (↑)</strong> → <strong>Add to Home Screen</strong>.<br />
+          3. Tap <strong>Add</strong> — it now opens like a real app!
+        </div>
+        <div class="mini-box">
+          <strong>Android (Chrome)</strong>
+          1. Open the link in <strong>Chrome</strong>.<br />
+          2. Tap <strong>⋮ Menu</strong> → <strong>Add to Home screen / Install app</strong>.<br />
+          3. Works offline anytime!
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Three Sections in One App (Profile Picture Menu)</h2>
+      <p style="margin-top:0;">Tap Bapa's circular photo (<strong><code>Smruti ▾</code></strong> at top-left on phone or sidebar on laptop) anytime to switch between:</p>
+      <ul>
+        <li><strong>🪔 Smruti (Labh) — Default:</strong> Your daily Guru labh, darshan, and personal memories.</li>
+        <li><strong>🚩 MSM Vicharan Prasangs:</strong> Your notebook vicharan prasangs with tailored tags (<code>#વિચરણ</code>, <code>#સેવા</code>, <code>#શિબિર</code>, <code>#પધરામણી</code>, <code>#સભા</code>).</li>
+        <li><strong>🙏 Mahima Vachano:</strong> Your collection of Mahima Vachans — a <strong>different random vachan</strong> greets you every time you open the app! You can also <strong>bulk upload</strong> a <code>.docx</code>/<code>.txt</code> bullet list to add many at once.</li>
+        <li><strong>✨ All Combined:</strong> View both Smruti and MSM Prasangs together with color-coded badges.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>4. Writing Rich Notes, Voice Typing &amp; Organization</h2>
+      <ul>
+        <li><strong>Rich Formatting &amp; <code>/</code> Slash Blocks:</strong> Tap <strong>+ New Smruti</strong> (or <strong>+ Add</strong> on phone). Type <code>/</code> for <strong>H1–H3</strong>, <strong>Toggle Headings</strong>, <strong>Bullet / Numbered Lists</strong>, <strong>Quote</strong>, <strong>Callout (💡)</strong>, <strong>Code</strong>, <strong>2×3 Table</strong>, <strong>Timestamp</strong>, and <strong>Divider</strong>.</li>
+        <li><strong>2-Row Toolbar:</strong> Undo/Redo, Bold/Italic/Underline/Strikethrough, Align, Font Size, <strong>6 Text Colors</strong>, and <strong>5 Highlight Backgrounds (H)</strong>.</li>
+        <li><strong>Voice Typing (🎤 Speak):</strong> Dictate in <strong>Gujarati, Hindi, or English</strong> on your laptop microphone.</li>
+        <li><strong>Photo-Only Memories:</strong> Notes are optional whenever you attach at least 1 photo (photos auto-compress to save Google Drive space).</li>
+        <li><strong>Folders, Pins, Tags &amp; Trash:</strong> Create colored folders, pin favorites with <strong>+</strong>, use global tags across folders, star special labh (<code>☆/★</code>), and recover deleted notes from <strong>Trash</strong> for <strong>30 days</strong>.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>5. Smart Cross-Language Search</h2>
+      <ul>
+        <li>Works across <strong>English, Gujarati, and Gujlish</strong> — typing <code>seva</code> finds <strong>સેવા</strong>, and <code>updesh</code> finds <strong>#ઉપદેશ</strong>.</li>
+        <li><strong>Typos are forgiven:</strong> typing <code>darsahn</code> still matches <em>Darshan</em>.</li>
+        <li>Runs <strong>100% locally in memory</strong> after unlock.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>6. Importing Existing Diaries (PDF, Word, Google Docs)</h2>
+      <ul>
+        <li><strong>Best accuracy (Gujarati + English):</strong> Upload the original <strong>Word <code>.docx</code></strong> or paste a <strong>Google Doc link</strong> — needs no OCR!</li>
+        <li><strong>For Gujarati PDFs:</strong> Load the PDF, click <strong>✨ Smart AI OCR (Gemini)</strong>, and paste your free Google AI Studio key once (saved encrypted inside your vault).</li>
+        <li><strong>Smart Date &amp; Location Cleanup:</strong> Handles English/Gujarati dates (<code>23 મે 2026</code>, <code>/21/02/23</code>, <code>26 Feb</code>), removes extra blank lines, and auto-detects <strong>35+ satsang/mandir locations</strong> (plus a 1-tap <strong>✨ Auto-Detect from Notes</strong> button for existing entries!).</li>
+        <li><strong>Duplicate Check:</strong> If an import looks similar to an existing entry, click <strong>⚖ Compare</strong> to view both side-by-side and choose <strong>Skip Duplicate</strong> or <strong>Keep Both</strong>.</li>
+        <li><strong>Auto-Styled Quotes &amp; Headings:</strong> Lines starting with <code>&gt;</code> become Quote boxes, <code>---</code> becomes a divider, and emoji headings become bold subheadings.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>7. Google Drive Sync, Offline Mode &amp; Books</h2>
+      <ul>
+        <li><strong>Where is your data saved?</strong> Encrypted inside your own Google Drive at <code>My Drive / Smruti Planner / smruti-planner-vault.enc.json</code>.</li>
+        <li><strong>Why tap <code>🔄 Sync</code> when reopening?</strong> For your security, Google only gives browser-only apps a temporary <strong>1-hour token</strong> held in memory. Closing the app clears that token — tapping <strong><code>🔄 Sync</code></strong> reconnects in 1 click and runs safe <strong>2-way merging</strong> so phone and laptop edits are <em>both</em> kept!</li>
+        <li><strong>Offline Ready:</strong> You can read and write with no internet; changes sync automatically when you're back online.</li>
+        <li><strong>Export Printable Books:</strong> Under <strong>Settings &amp; Backup → Export Smrutis</strong>, export <strong>All Combined</strong>, <strong>Smruti Book</strong>, <strong>MSM Vicharan Prasang Book</strong>, or <strong>Mahima Vachano Book</strong> as PDF, Markdown, or CSV.</li>
+      </ul>
+      <div class="callout">
+        <strong>Tip:</strong> Check the bottom of the sidebar or Settings to see your exact version number and last sync time (e.g., <code>v47 • Synced 10:42 PM</code>).
+      </div>
+    </section>
+
+    <footer class="no-print">
+      Smruti Planner • Private, Encrypted &amp; Local-First •
+      <a href="./" style="color:var(--accent);font-weight:600;">Open App</a>
+    </footer>
+  </div>
+</body>
+</html>
