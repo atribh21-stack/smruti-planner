@@ -3090,6 +3090,16 @@
       });
     });
 
+    // Redirect cleanly to Mahima bulk importer when user chooses Mahima in PDF Import dropdown
+    $('import-category')?.addEventListener('change', (e) => {
+      if (e.target.value === 'mahima') {
+        e.target.value = 'smruti';
+        switchView('mahima');
+        $('mahima-bulk-file')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast('Upload your .docx / .txt or paste bulleted Mahima Vachano here!');
+      }
+    });
+
     // Bulk Upload / Paste Mahima Vachano (.docx / .txt / bullet points)
     $('btn-mahima-bulk-file')?.addEventListener('click', () => $('mahima-bulk-file')?.click());
     $('mahima-bulk-file')?.addEventListener('change', async (e) => {
@@ -4386,6 +4396,20 @@
   function getFilteredExportEntries() {
     const scope = $('export-scope').value || 'all';
     const catScope = $('export-category')?.value || 'all';
+    if (catScope === 'mahima') {
+      ensureCollections();
+      return (state.data.mahimaVachano || []).map((v, i) => ({
+        id: v.id,
+        date: '',
+        title: `🙏 Mahima Vachan ${i + 1}`,
+        body: v.text || '',
+        quote: v.source || '',
+        location: '',
+        tags: ['#mahima'],
+        photos: [],
+        createdAt: v.createdAt || '',
+      }));
+    }
     const list = state.data.entries.filter((e) => {
       if (catScope !== 'all' && getEntryCategory(e) !== catScope) return false;
       if (scope === 'all') return true;
