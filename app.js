@@ -1686,7 +1686,7 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
-  const APP_VERSION = 'v54';
+  const APP_VERSION = 'v56';
   let bannerSlideIdx = 0;
   let bannerAutoTimer = null;
 
@@ -2859,7 +2859,7 @@
             body: JSON.stringify(payload),
           }
         );
-        if (res.status === 404) {
+        if (res.status === 404 || res.status === 503 || res.status === 429) {
           lastRes = res;
           continue;
         }
@@ -3149,33 +3149,57 @@
       const token = await ensureDriveToken(true);
       let blob;
       let filename;
-      if (parsed.isGoogleDoc) {
-        showStatus('Exporting Google Doc as .docx (preserving Gujarati text & photos)...');
-        const res = await fetch(
-          `https://www.googleapis.com/drive/v3/files/${parsed.id}/export?mimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document`,
+      const exportGoogleDoc = async (docId, baseName = 'google-doc') => {
+        // 1. Try .docx first (preserves formatting + embedded photos)
+        let res = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${docId}/export?mimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document&supportsAllDrives=true`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        if (!res.ok) throw new Error(`Could not fetch Google Doc (${res.status}). Make sure you have access or reconnect Drive.`);
-        blob = await res.blob();
-        filename = 'google-doc.docx';
+        if (res.ok) {
+          return { blob: await res.blob(), filename: `${baseName}.docx` };
+        }
+        const firstErrTxt = await res.text().catch(() => '');
+        // 2. Fallback to text/plain if .docx hit Google's 10MB export size limit
+        if (res.status === 403 && /exportSizeLimitExceeded|too large|size limit/i.test(firstErrTxt)) {
+          showStatus('Google Doc is large (>10MB for .docx export) — exporting clean Unicode text instead...');
+          res = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${docId}/export?mimeType=text/plain&supportsAllDrives=true`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          if (res.ok) {
+            return { blob: await res.blob(), filename: `${baseName}.txt` };
+          }
+        }
+        let reason = '';
+        try { reason = JSON.parse(firstErrTxt)?.error?.message || ''; } catch { reason = firstErrTxt.slice(0, 120); }
+        throw new Error(`Could not fetch Google Doc (${res.status})${reason ? `: ${reason}` : '. Make sure you have access or reconnect Drive.'}`);
+      };
+
+      if (parsed.isGoogleDoc) {
+        showStatus('Exporting Google Doc as .docx (preserving Gujarati text & photos)...');
+        const out = await exportGoogleDoc(parsed.id, 'google-doc');
+        blob = out.blob;
+        filename = out.filename;
       } else {
-        const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${parsed.id}?fields=name,mimeType`, {
+        const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${parsed.id}?fields=name,mimeType&supportsAllDrives=true`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         const meta = metaRes.ok ? await metaRes.json() : { name: 'drive-file.pdf', mimeType: '' };
         if (meta.mimeType === 'application/vnd.google-apps.document') {
-          const res = await fetch(
-            `https://www.googleapis.com/drive/v3/files/${parsed.id}/export?mimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document`,
-            { headers: { Authorization: `Bearer ${token}` } }
-          );
-          if (!res.ok) throw new Error(`Could not export Google Doc (${res.status}).`);
-          blob = await res.blob();
-          filename = `${meta.name || 'google-doc'}.docx`;
+          showStatus('Exporting Google Doc as .docx (preserving Gujarati text & photos)...');
+          const out = await exportGoogleDoc(parsed.id, meta.name || 'google-doc');
+          blob = out.blob;
+          filename = out.filename;
         } else {
-          const res = await fetch(`https://www.googleapis.com/drive/v3/files/${parsed.id}?alt=media`, {
+          const res = await fetch(`https://www.googleapis.com/drive/v3/files/${parsed.id}?alt=media&supportsAllDrives=true`, {
             headers: { Authorization: `Bearer ${token}` },
           });
-          if (!res.ok) throw new Error(`Could not download Drive file (${res.status}). Make sure the link is shared with your Google account.`);
+          if (!res.ok) {
+            const errTxt = await res.text().catch(() => '');
+            let reason = '';
+            try { reason = JSON.parse(errTxt)?.error?.message || ''; } catch { reason = errTxt.slice(0, 120); }
+            throw new Error(`Could not download Drive file (${res.status})${reason ? `: ${reason}` : '. Make sure the link is shared with your Google account.'}`);
+          }
           blob = await res.blob();
           filename = meta.name || 'drive-file';
         }

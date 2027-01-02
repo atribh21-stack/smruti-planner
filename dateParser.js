@@ -148,6 +148,11 @@
     const trimmed = originalLine.trim();
     if (!trimmed || RE_PAGE_FOOTER.test(trimmed)) return null;
 
+    // Skip obvious Table of Contents lines (e.g. "21 23 April 2026 ... pp. 66–67" or "April 2026 (Part 2), pp. 66–")
+    if (/\bpp?\.\s*\d{1,4}\s*(?:[-–—]\s*\d{0,4})?/.test(trimmed) || /\(Part\s*\d+\)\s*,\s*pp?\./i.test(trimmed)) {
+      return null;
+    }
+
     const line = collapseSpacedLetters(normalizeDigits(trimmed))
       .replace(RE_LEADING_DECOR, '')
       .replace(RE_GU_DATE_PREFIX, '')
