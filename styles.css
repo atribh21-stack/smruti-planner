@@ -3078,6 +3078,50 @@ body.theme-dark .mahima-dialog {
   font-weight: 600;
 }
 
+/* ---------------- v54 VIDEO ATTACHMENTS (COMPRESSED FOR PHONE & IPAD) ---------------- */
+.video-grid-edit {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+.video-edit-item {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #18120c;
+}
+.video-edit-item video {
+  width: 100%;
+  max-height: 150px;
+  display: block;
+}
+.video-size-pill {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.65);
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+}
+.viewer-videos {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+}
+.viewer-videos video {
+  width: 100%;
+  max-height: 420px;
+  border-radius: 12px;
+  background: #18120c;
+  border: 1px solid var(--border);
+}
+
 .mahima-bulk-preview {
   margin-top: 0.85rem;
   display: flex;

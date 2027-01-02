@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=26" />
+  <link rel="stylesheet" href="styles.css?v=27" />
   <!-- PDF.js for client-side PDF text extraction (runs locally in browser, no upload to any server) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <!-- JSZip for client-side Word (.docx) text extraction (preserves full Gujarati Unicode) -->
@@ -1137,14 +1137,17 @@
         </label>
 
         <div class="field">
-          <span>Photos (ફોટા — auto-compressed &amp; stored encrypted in Drive)</span>
+          <span>Photos &amp; Videos (ફોટા અને વિડિઓ — auto-compressed for phone &amp; iPad)</span>
           <div class="photo-upload-row">
             <input type="file" id="entry-photos-input" accept="image/*" multiple class="hidden" />
+            <input type="file" id="entry-videos-input" accept="video/*" class="hidden" />
             <button type="button" id="btn-add-photos" class="btn btn-secondary btn-sm">📷 Add Photos</button>
+            <button type="button" id="btn-add-videos" class="btn btn-secondary btn-sm">🎥 Add Video</button>
             <button type="button" id="btn-add-photo-drive" class="btn btn-ghost btn-sm">☁️ From Drive Link</button>
-            <span class="muted small">Compressed to save Google Drive space</span>
+            <span class="muted small" id="video-compress-status">Compressed to save Drive space</span>
           </div>
           <div id="entry-photos-preview" class="photo-grid-edit"></div>
+          <div id="entry-videos-preview" class="video-grid-edit"></div>
         </div>
 
         <div class="modal-footer">
@@ -1176,6 +1179,7 @@
         <div id="viewer-text" class="viewer-text"></div>
         <blockquote id="viewer-quote" class="card-quote viewer-quote hidden"></blockquote>
         <div id="viewer-photos" class="viewer-photos"></div>
+        <div id="viewer-videos" class="viewer-videos hidden"></div>
         <div id="viewer-bottom-meta" class="viewer-bottom-meta"></div>
       </div>
       <div class="modal-footer viewer-footer">
@@ -1503,6 +1507,6 @@
   <script src="storage.js?v=4"></script>
   <script src="dateParser.js?v=11"></script>
   <script src="searchEngine.js?v=1"></script>
-  <script src="app.js?v=53"></script>
+  <script src="app.js?v=54"></script>
 </body>
 </html>

@@ -889,6 +889,7 @@
       : '';
     const tags = [...(entry.tags || [])];
     if (entry.location) tags.unshift(`📍 ${entry.location}`);
+    if (entry.videos && entry.videos.length) tags.unshift(`🎬 ${entry.videos.length} video${entry.videos.length > 1 ? 's' : ''}`);
     const tagsHTML = (tags.length || folderBadgeHTML)
       ? `<div class="card-tags">${folderBadgeHTML}${tags.map((t) => `<span class="tag-pill">${escapeHTML(t)}</span>`).join('')}</div>`
       : '';
@@ -1685,7 +1686,7 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
-  const APP_VERSION = 'v53';
+  const APP_VERSION = 'v54';
   let bannerSlideIdx = 0;
   let bannerAutoTimer = null;
 
@@ -2096,6 +2097,23 @@
       photosWrap.appendChild(img);
     });
 
+    const videosWrap = $('viewer-videos');
+    if (videosWrap) {
+      videosWrap.innerHTML = '';
+      const videos = entry.videos || [];
+      videosWrap.classList.toggle('hidden', videos.length === 0);
+      videos.forEach((v) => {
+        const src = typeof v === 'string' ? v : v.dataUrl;
+        if (!src) return;
+        const vid = document.createElement('video');
+        vid.src = src;
+        vid.controls = true;
+        vid.playsInline = true;
+        vid.preload = 'metadata';
+        videosWrap.appendChild(vid);
+      });
+    }
+
     const bottom = $('viewer-bottom-meta');
     bottom.innerHTML = '';
     const vFolder = getFolderById(entry.folderId);
@@ -2161,7 +2179,11 @@
     $('editor-autosave-status').classList.add('hidden');
     $('slash-menu').classList.add('hidden');
     state.modalPhotos = [];
+    state.modalVideos = [];
     renderModalPhotos();
+    renderModalVideos();
+    const vStat = $('video-compress-status');
+    if (vStat) vStat.textContent = 'Compressed to save Drive space';
     populateLocationHelpers();
     syncEditorPlainTextAndStats();
     $('btn-delete-entry').classList.add('hidden');
@@ -2189,7 +2211,11 @@
     $('editor-autosave-status').classList.add('hidden');
     $('slash-menu').classList.add('hidden');
     state.modalPhotos = [...(entry.photos || [])];
+    state.modalVideos = [...(entry.videos || [])];
     renderModalPhotos();
+    renderModalVideos();
+    const vStat = $('video-compress-status');
+    if (vStat) vStat.textContent = 'Compressed to save Drive space';
     populateLocationHelpers();
     syncEditorPlainTextAndStats();
     const tsEl = $('editor-timestamps');
@@ -2200,6 +2226,141 @@
     }
     $('btn-delete-entry').classList.remove('hidden');
     $('smruti-modal').classList.remove('hidden');
+  }
+
+  function renderModalVideos() {
+    const wrap = $('entry-videos-preview');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    (state.modalVideos || []).forEach((v, idx) => {
+      const src = typeof v === 'string' ? v : v.dataUrl;
+      const sizeKB = typeof v === 'object' && v.sizeKB ? v.sizeKB : 0;
+      const sizeTxt = sizeKB >= 1024 ? `${(sizeKB / 1024).toFixed(1)} MB` : sizeKB ? `${sizeKB} KB` : 'Video';
+      const div = document.createElement('div');
+      div.className = 'video-edit-item';
+      div.innerHTML = `
+        <video src="${src}" controls playsinline preload="metadata"></video>
+        <span class="video-size-pill">🎬 ${sizeTxt}</span>
+        <button type="button" class="photo-remove-btn" title="Remove video">✕</button>
+      `;
+      div.querySelector('.photo-remove-btn').addEventListener('click', () => {
+        state.modalVideos.splice(idx, 1);
+        renderModalVideos();
+      });
+      wrap.appendChild(div);
+    });
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  }
+
+  // Compress video client-side (~480p max 640px, ~450 kbps video + 48 kbps audio) for phone & iPad
+  async function compressVideo(file, onProgress) {
+    // Already very compact (< 1.8 MB) — keep crisp original directly!
+    if (file.size <= 1.8 * 1024 * 1024) {
+      const dataUrl = await blobToDataUrl(file);
+      return { dataUrl, mime: file.type || 'video/mp4', name: file.name, sizeKB: Math.round(file.size / 1024) };
+    }
+
+    const canRecord = typeof MediaRecorder !== 'undefined' && typeof HTMLCanvasElement !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype;
+    if (!canRecord) {
+      const dataUrl = await blobToDataUrl(file);
+      return { dataUrl, mime: file.type || 'video/mp4', name: file.name, sizeKB: Math.round(file.size / 1024) };
+    }
+
+    const objUrl = URL.createObjectURL(file);
+    try {
+      const vid = document.createElement('video');
+      vid.src = objUrl;
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = 'auto';
+      await new Promise((resolve, reject) => {
+        vid.onloadedmetadata = resolve;
+        vid.onerror = () => reject(new Error('Could not read video file.'));
+      });
+
+      const maxDim = 640;
+      let w = vid.videoWidth || 640;
+      let h = vid.videoHeight || 360;
+      if (w > maxDim || h > maxDim) {
+        if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+        else { w = Math.round((w * maxDim) / h); h = maxDim; }
+      }
+      // Keep even dimensions for hardware encoders
+      w = Math.max(2, w - (w % 2));
+      h = Math.max(2, h - (h % 2));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      const stream = canvas.captureStream(24);
+
+      // Try carrying original audio track when browser supports video.captureStream()
+      try {
+        const vStream = vid.captureStream ? vid.captureStream() : (vid.mozCaptureStream ? vid.mozCaptureStream() : null);
+        if (vStream) {
+          vStream.getAudioTracks().forEach((t) => stream.addTrack(t));
+        }
+      } catch {}
+
+      const preferredTypes = [
+        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+        'video/mp4',
+        'video/webm;codecs=vp8,opus',
+        'video/webm',
+      ];
+      const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+      const recOpts = { videoBitsPerSecond: 450000, audioBitsPerSecond: 48000 };
+      if (mimeType) recOpts.mimeType = mimeType;
+
+      const recorder = new MediaRecorder(stream, recOpts);
+      const chunks = [];
+      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+
+      const donePromise = new Promise((resolve) => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType || 'video/webm' }));
+      });
+
+      const duration = Math.max(0.5, vid.duration || 1);
+      recorder.start(250);
+      await vid.play();
+
+      let stopped = false;
+      const drawLoop = () => {
+        if (stopped || vid.ended || vid.paused) {
+          if (!stopped) { stopped = true; recorder.stop(); }
+          return;
+        }
+        ctx.drawImage(vid, 0, 0, w, h);
+        if (onProgress) onProgress(Math.min(99, Math.round((vid.currentTime / duration) * 100)));
+        requestAnimationFrame(drawLoop);
+      };
+      drawLoop();
+
+      vid.onended = () => {
+        if (!stopped) { stopped = true; recorder.stop(); }
+      };
+
+      const outBlob = await donePromise;
+      const finalBlob = outBlob.size > 0 && outBlob.size < file.size ? outBlob : file;
+      const dataUrl = await blobToDataUrl(finalBlob);
+      return {
+        dataUrl,
+        mime: finalBlob.type || mimeType || 'video/mp4',
+        name: file.name,
+        sizeKB: Math.round(finalBlob.size / 1024),
+      };
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
   }
 
   // Compact JPEG compression (~800px, quality 0.62) so photos stay tiny in Google Drive
@@ -4213,6 +4374,40 @@
       e.target.value = '';
     });
 
+    // Add / Compress Videos
+    $('btn-add-videos')?.addEventListener('click', () => $('entry-videos-input')?.click());
+    $('entry-videos-input')?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const statusEl = $('video-compress-status');
+      const btn = $('btn-add-videos');
+      if (btn) btn.disabled = true;
+      for (const f of files) {
+        try {
+          if (statusEl) statusEl.textContent = `Compressing video… 0%`;
+          const compressed = await compressVideo(f, (pct) => {
+            if (statusEl) statusEl.textContent = `Compressing video… ${pct}%`;
+          });
+          if (compressed.sizeKB > 6500) {
+            const mb = (compressed.sizeKB / 1024).toFixed(1);
+            if (!confirm(`This compressed video is ${mb} MB. Large videos can slow down Google Drive sync.\n\nAttach it anyway? (Tip: shorter clips under ~1 min stay super fast!)`)) {
+              continue;
+            }
+          }
+          if (!Array.isArray(state.modalVideos)) state.modalVideos = [];
+          state.modalVideos.push(compressed);
+          renderModalVideos();
+          const savedPct = Math.max(0, Math.round((1 - (compressed.sizeKB * 1024) / Math.max(1, f.size)) * 100));
+          showToast(savedPct > 5 ? `Video compressed (${savedPct}% smaller) & attached!` : 'Video attached!');
+        } catch (err) {
+          showToast(`Could not process video: ${err.message || err}`);
+        }
+      }
+      if (btn) btn.disabled = false;
+      if (statusEl) statusEl.textContent = 'Compressed to save Drive space';
+      e.target.value = '';
+    });
+
     // Save entry
     $('smruti-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -4226,8 +4421,8 @@
       syncEditorPlainTextAndStats();
       const rawBody = $('entry-body').value.trim();
       const bodyHtml = $('entry-editor').innerHTML.trim();
-      if (!rawBody && !state.modalPhotos.length) {
-        return showToast('Write a smruti note or add at least one photo.');
+      if (!rawBody && !state.modalPhotos.length && !(state.modalVideos && state.modalVideos.length)) {
+        return showToast('Write a smruti note or add at least one photo/video.');
       }
 
       const payload = {
@@ -4243,6 +4438,7 @@
         quote: $('entry-quote').value.trim(),
         tags,
         photos: [...state.modalPhotos],
+        videos: [...(state.modalVideos || [])],
         updatedAt: new Date().toISOString(),
       };
 
