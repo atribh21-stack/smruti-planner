@@ -1667,7 +1667,7 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
-  const APP_VERSION = 'v51';
+  const APP_VERSION = 'v52';
   let bannerSlideIdx = 0;
   let bannerAutoTimer = null;
 
@@ -1802,6 +1802,12 @@
     if (sv) sv.textContent = `${APP_VERSION} • ${lastISO ? new Date(lastISO).toLocaleDateString() : 'Local'}`;
     const setEl = $('settings-version-sync');
     if (setEl) setEl.innerHTML = `App <strong>${APP_VERSION}</strong> • ${escapeHTML(lastTxt)}`;
+    const topSyncTime = $('top-sync-time');
+    if (topSyncTime) {
+      topSyncTime.textContent = lastISO
+        ? new Date(lastISO).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        : 'Not synced';
+    }
 
     // 7-day backup reminder banner
     const banner = $('backup-reminder-banner');
@@ -4532,7 +4538,7 @@
       showToast(e.target.checked ? 'Auto-sync enabled for Drive.' : 'Auto-sync turned off.');
     });
     $('btn-drive-connect').addEventListener('click', driveConnect);
-    $('btn-drive-push').addEventListener('click', () => drivePushVault({ silent: false }));
+    $('btn-drive-push').addEventListener('click', () => driveSmartSync({ quietIfUpToDate: false }));
     $('btn-drive-pull').addEventListener('click', drivePullVault);
     $('btn-top-sync').addEventListener('click', driveSmartSync);
     $('btn-drive-disconnect').addEventListener('click', () => {

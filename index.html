@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=25" />
+  <link rel="stylesheet" href="styles.css?v=26" />
   <!-- PDF.js for client-side PDF text extraction (runs locally in browser, no upload to any server) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <!-- JSZip for client-side Word (.docx) text extraction (preserves full Gujarati Unicode) -->
@@ -273,9 +273,12 @@
           <input type="search" id="global-search" placeholder="Search ⌘K — e.g. 'seva' finds 'સેવા', typos OK..." />
         </div>
         <div class="topbar-actions">
-          <button id="btn-top-sync" class="btn btn-ghost btn-sm" title="Sync with Google Drive (pull latest / push changes)">
-            🔄 Sync
-          </button>
+          <div class="sync-btn-wrap">
+            <button id="btn-top-sync" class="btn btn-ghost btn-sm" title="Sync with Google Drive (safe 2-way merge)">
+              🔄 Sync
+            </button>
+            <span id="top-sync-time" class="top-sync-time">—</span>
+          </div>
           <button id="btn-quick-voice" class="btn btn-secondary btn-sm" title="Record a new Smruti by voice (Gujarati / English / Hindi)">
             🎤 Voice
           </button>
@@ -1496,6 +1499,6 @@
   <script src="storage.js?v=4"></script>
   <script src="dateParser.js?v=11"></script>
   <script src="searchEngine.js?v=1"></script>
-  <script src="app.js?v=51"></script>
+  <script src="app.js?v=52"></script>
 </body>
 </html>
