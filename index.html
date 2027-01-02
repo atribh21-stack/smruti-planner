@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
   <!-- PDF.js for client-side PDF text extraction (runs locally in browser, no upload to any server) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <!-- JSZip for client-side Word (.docx) text extraction (preserves full Gujarati Unicode) -->
@@ -321,6 +321,14 @@
               <button type="button" id="btn-reminder-sync" class="btn btn-primary btn-sm">🔄 Sync / Backup Now</button>
               <button type="button" id="btn-reminder-dismiss" class="btn btn-ghost btn-sm">Later</button>
             </div>
+          </div>
+
+          <!-- Full-Width Darshan Photo Banner Carousel (configured in Settings) -->
+          <div id="darshan-banner-carousel" class="darshan-banner-wrap hidden" aria-label="Darshan Banner">
+            <img id="darshan-banner-img" src="" alt="Darshan Banner" class="darshan-banner-img" />
+            <button type="button" id="darshan-banner-prev" class="banner-arrow left" aria-label="Previous photo">‹</button>
+            <button type="button" id="darshan-banner-next" class="banner-arrow right" aria-label="Next photo">›</button>
+            <div id="darshan-banner-dots" class="banner-dots"></div>
           </div>
 
           <!-- Interactive Hero Spotlight Banner -->
@@ -766,6 +774,21 @@
             </div>
 
             <div class="settings-card">
+              <h3>🖼️ Darshan Banner Photos (Today &amp; Memories)</h3>
+              <p class="muted">Add your favorite Darshan photos to display as a full-width slideshow at the top of <strong>Today &amp; Memories</strong> (just like <em>baps.org</em>).</p>
+              <label class="checkbox-row" style="margin-bottom:0.7rem;">
+                <input type="checkbox" id="setting-show-banner" checked />
+                <span>Show Darshan Banner at the top of Today &amp; Memories</span>
+              </label>
+              <div class="photo-upload-row">
+                <input type="file" id="banner-photos-input" accept="image/*" multiple class="hidden" />
+                <button type="button" id="btn-add-banner-photos" class="btn btn-primary btn-sm">📷 Add Banner Photos</button>
+                <span class="muted small" id="banner-count-label">0 photos</span>
+              </div>
+              <div id="banner-photos-preview" class="photo-grid-edit" style="margin-top:0.75rem;"></div>
+            </div>
+
+            <div class="settings-card">
               <h3>🔑 Password Recovery Key</h3>
               <p class="muted">Generate a one-time secret recovery key so you can reset your password anytime — <strong>without losing any smrutis</strong>. (Also given automatically to new accounts!)</p>
               <div class="form-msg hidden" id="recovery-status-msg"></div>
@@ -874,7 +897,7 @@
         <section id="view-mahima" class="view">
           <div class="view-header">
             <div>
-              <h1>🙏 Mahima Vachano <span class="gu-sub">મહિમા વચનો</span></h1>
+              <h1>🙏 Mahima Vachano <span class="gu-sub">મહિમા વચનો</span> <span id="mahima-count-pill" class="pill" style="vertical-align:middle;margin-left:0.35rem;">0 total</span></h1>
               <p class="subtitle">Save inspiring vachans — a different one appears every time you open the app.</p>
             </div>
             <div class="btn-row" style="margin-top:0;">
@@ -1473,6 +1496,6 @@
   <script src="storage.js?v=4"></script>
   <script src="dateParser.js?v=11"></script>
   <script src="searchEngine.js?v=1"></script>
-  <script src="app.js?v=48"></script>
+  <script src="app.js?v=49"></script>
 </body>
 </html>

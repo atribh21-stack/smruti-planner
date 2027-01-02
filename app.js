@@ -177,7 +177,11 @@
     if (!Array.isArray(state.data.pinned)) state.data.pinned = [];
     if (!Array.isArray(state.data.trash)) state.data.trash = [];
     if (!Array.isArray(state.data.mahimaVachano)) state.data.mahimaVachano = [];
+    if (!Array.isArray(state.data.darshanBanners)) state.data.darshanBanners = [];
     if (!state.data.settings) state.data.settings = { autoLockMinutes: 5 };
+    if (state.data.settings.showDarshanBanner === undefined) {
+      state.data.settings.showDarshanBanner = true;
+    }
     if (!state.data.settings.mahimaSeeded) {
       if (!state.data.mahimaVachano.length) {
         state.data.mahimaVachano = STARTER_MAHIMA_VACHANO.map((v) => ({ ...v }));
@@ -262,6 +266,8 @@
     const listEl = $('mahima-list');
     if (!listEl) return;
     const list = state.data.mahimaVachano || [];
+    const pill = $('mahima-count-pill');
+    if (pill) pill.textContent = `${list.length} total`;
     listEl.innerHTML = '';
     if (!list.length) {
       renderEmpty(listEl, 'No Mahima Vachano yet. Add your first one above!');
@@ -1653,7 +1659,80 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
-  const APP_VERSION = 'v48';
+  const APP_VERSION = 'v49';
+  let bannerSlideIdx = 0;
+  let bannerAutoTimer = null;
+
+  function renderDarshanBanner() {
+    const wrap = $('darshan-banner-carousel');
+    const imgEl = $('darshan-banner-img');
+    const dotsEl = $('darshan-banner-dots');
+    const prevBtn = $('darshan-banner-prev');
+    const nextBtn = $('darshan-banner-next');
+    if (!wrap || !imgEl) return;
+    const list = state.data?.darshanBanners || [];
+    const enabled = state.data?.settings?.showDarshanBanner !== false;
+    if (!enabled || !list.length) {
+      wrap.classList.add('hidden');
+      if (bannerAutoTimer) { clearInterval(bannerAutoTimer); bannerAutoTimer = null; }
+      return;
+    }
+    if (bannerSlideIdx >= list.length) bannerSlideIdx = 0;
+    if (bannerSlideIdx < 0) bannerSlideIdx = list.length - 1;
+    wrap.classList.remove('hidden');
+    imgEl.src = list[bannerSlideIdx];
+    const multi = list.length > 1;
+    prevBtn?.classList.toggle('hidden', !multi);
+    nextBtn?.classList.toggle('hidden', !multi);
+    if (dotsEl) {
+      dotsEl.classList.toggle('hidden', !multi);
+      dotsEl.innerHTML = list
+        .map((_, i) => `<button type="button" class="banner-dot${i === bannerSlideIdx ? ' active' : ''}" data-bdot="${i}" aria-label="Photo ${i + 1}"></button>`)
+        .join('');
+      dotsEl.querySelectorAll('.banner-dot').forEach((d) => {
+        d.addEventListener('click', () => {
+          bannerSlideIdx = Number(d.dataset.bdot);
+          renderDarshanBanner();
+        });
+      });
+    }
+    if (multi && !bannerAutoTimer) {
+      bannerAutoTimer = setInterval(() => {
+        const cur = state.data?.darshanBanners || [];
+        if (cur.length > 1 && state.currentView === 'today' && state.data?.settings?.showDarshanBanner !== false) {
+          bannerSlideIdx = (bannerSlideIdx + 1) % cur.length;
+          renderDarshanBanner();
+        }
+      }, 6000);
+    }
+  }
+
+  function renderBannerSettings() {
+    ensureCollections();
+    const list = state.data.darshanBanners || [];
+    const chk = $('setting-show-banner');
+    if (chk) chk.checked = state.data.settings?.showDarshanBanner !== false;
+    const lbl = $('banner-count-label');
+    if (lbl) lbl.textContent = `${list.length} photo${list.length === 1 ? '' : 's'}`;
+    const grid = $('banner-photos-preview');
+    if (!grid) return;
+    grid.innerHTML = '';
+    list.forEach((src, i) => {
+      const div = document.createElement('div');
+      div.className = 'photo-edit-item';
+      div.innerHTML = `<img src="${src}" alt="Banner ${i + 1}" /><button type="button" class="photo-remove-btn" title="Remove photo">✕</button>`;
+      div.querySelector('img').addEventListener('click', () => openLightbox(list, i));
+      div.querySelector('.photo-remove-btn').addEventListener('click', async () => {
+        state.data.darshanBanners.splice(i, 1);
+        bannerSlideIdx = 0;
+        await persistVault();
+        renderBannerSettings();
+        renderDarshanBanner();
+        showToast('Banner photo removed.');
+      });
+      grid.appendChild(div);
+    });
+  }
   const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
   function generateRecoveryKey() {
@@ -1745,7 +1824,9 @@
     updateProfileMenuUI();
     updateVersionAndSyncStatus();
     renderSidebarCollections();
+    renderDarshanBanner();
     renderTodayView();
+    if (state.currentView === 'settings') { populateExportYears(); renderBannerSettings(); }
     if (state.currentView === 'calendar') renderCalendarView();
     if (state.currentView === 'day-of-month') renderDayOfMonthView();
     if (state.currentView === 'all') renderAllListView();
@@ -3204,6 +3285,37 @@
     $('restore-file-input').addEventListener('change', (e) => {
       if (e.target.files[0]) restoreBackupFile(e.target.files[0]);
       e.target.value = '';
+    });
+
+    // Darshan Banner Carousel controls (Today & Settings)
+    $('darshan-banner-prev')?.addEventListener('click', () => { bannerSlideIdx--; renderDarshanBanner(); });
+    $('darshan-banner-next')?.addEventListener('click', () => { bannerSlideIdx++; renderDarshanBanner(); });
+    $('setting-show-banner')?.addEventListener('change', async (e) => {
+      ensureCollections();
+      state.data.settings.showDarshanBanner = e.target.checked;
+      await persistVault();
+      renderDarshanBanner();
+    });
+    $('btn-add-banner-photos')?.addEventListener('click', () => $('banner-photos-input')?.click());
+    $('banner-photos-input')?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      ensureCollections();
+      let added = 0;
+      for (const f of files) {
+        try {
+          const dataUrl = await compressImage(f, 1280, 0.72);
+          state.data.darshanBanners.push(dataUrl);
+          added++;
+        } catch {}
+      }
+      e.target.value = '';
+      if (added) {
+        await persistVault();
+        renderBannerSettings();
+        renderDarshanBanner();
+        showToast(`Added ${added} Darshan Banner photo(s)!`);
+      }
     });
 
     // Back button & browser/phone Back gesture support
@@ -5151,6 +5263,10 @@ ${entries.map((e) => `
     (safeLocal.mahimaVachano || []).forEach((v) => { if (v && v.id) mahimaMap.set(v.id, v); });
     const mergedMahima = Array.from(mahimaMap.values());
 
+    // Merge Darshan Banner photos uniquely
+    const bannerSet = new Set([...(safeRemote.darshanBanners || []), ...(safeLocal.darshanBanners || [])]);
+    const mergedBanners = Array.from(bannerSet);
+
     // Merge settings gently (preserve non-empty API key / Client ID & completed flags)
     const ls = safeLocal.settings || {};
     const rs = safeRemote.settings || {};
@@ -5162,16 +5278,20 @@ ${entries.map((e) => `
       manualNoteSeeded: Boolean(ls.manualNoteSeeded || rs.manualNoteSeeded),
       tourCompleted: Boolean(ls.tourCompleted || rs.tourCompleted),
       mahimaSeeded: Boolean(ls.mahimaSeeded || rs.mahimaSeeded),
+      showDarshanBanner: ls.showDarshanBanner !== false,
     };
 
     const localCount = (safeLocal.entries || []).length;
     const remoteCount = (safeRemote.entries || []).length;
+    const localMahimaCount = (safeLocal.mahimaVachano || []).length;
+    const remoteMahimaCount = (safeRemote.mahimaVachano || []).length;
     const changedLocal =
       mergedEntries.length !== localCount ||
       mergedTrash.length !== (safeLocal.trash || []).length ||
       mergedFolders.length !== (safeLocal.folders || []).length ||
       mergedPinned.length !== (safeLocal.pinned || []).length ||
-      mergedMahima.length !== (safeLocal.mahimaVachano || []).length ||
+      mergedMahima.length !== localMahimaCount ||
+      mergedBanners.length !== (safeLocal.darshanBanners || []).length ||
       JSON.stringify(mergedEntries.map((e) => `${e.id}:${e.updatedAt || ''}`)) !==
         JSON.stringify((safeLocal.entries || []).map((e) => `${e.id}:${e.updatedAt || ''}`));
     const changedRemote =
@@ -5179,7 +5299,8 @@ ${entries.map((e) => `
       mergedTrash.length !== (safeRemote.trash || []).length ||
       mergedFolders.length !== (safeRemote.folders || []).length ||
       mergedPinned.length !== (safeRemote.pinned || []).length ||
-      mergedMahima.length !== (safeRemote.mahimaVachano || []).length ||
+      mergedMahima.length !== remoteMahimaCount ||
+      mergedBanners.length !== (safeRemote.darshanBanners || []).length ||
       JSON.stringify(mergedEntries.map((e) => `${e.id}:${e.updatedAt || ''}`)) !==
         JSON.stringify((safeRemote.entries || []).map((e) => `${e.id}:${e.updatedAt || ''}`));
 
@@ -5191,9 +5312,11 @@ ${entries.map((e) => `
         folders: mergedFolders,
         pinned: mergedPinned,
         mahimaVachano: mergedMahima,
+        darshanBanners: mergedBanners,
         settings: mergedSettings,
       },
       addedFromRemote: Math.max(0, mergedEntries.length - localCount),
+      addedMahima: Math.max(0, mergedMahima.length - localMahimaCount),
       changedLocal,
       changedRemote,
     };
@@ -5234,7 +5357,7 @@ ${entries.map((e) => `
       if (savedPw && state.data) {
         try {
           const dec = await SmrutiCrypto.unlockVault(rec, savedPw);
-          const { merged, addedFromRemote, changedLocal, changedRemote } = mergeVaultData(state.data, dec.data);
+          const { merged, addedFromRemote, addedMahima, changedLocal, changedRemote } = mergeVaultData(state.data, dec.data);
 
           if (changedLocal) {
             state.data = merged;
@@ -5255,8 +5378,11 @@ ${entries.map((e) => `
           if (changedRemote || localUpdated > driveUpdated + 2000) {
             await drivePushVault({ silent: quietIfUpToDate });
             if (!quietIfUpToDate) {
-              const msg = addedFromRemote > 0
-                ? `Merged +${addedFromRemote} smruti(s) from Drive & synced both ways!`
+              const parts = [];
+              if (addedFromRemote > 0) parts.push(`+${addedFromRemote} smruti(s)`);
+              if (addedMahima > 0) parts.push(`+${addedMahima} Mahima Vachan(s)`);
+              const msg = parts.length
+                ? `Merged ${parts.join(', ')} from Drive & synced both ways!`
                 : 'Synced latest changes to Google Drive!';
               showToast(msg);
             }
@@ -5267,7 +5393,7 @@ ${entries.map((e) => `
             const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             updateDriveUI('synced', `Merged at ${t}`);
             if (!quietIfUpToDate) {
-              showToast(`Merged from Drive (${state.data.entries.length} smrutis)!`);
+              showToast(`Merged from Drive (${state.data.entries.length} smrutis, ${(state.data.mahimaVachano || []).length} Mahima Vachano)!`);
             }
             return;
           }
