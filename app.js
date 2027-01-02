@@ -1659,7 +1659,7 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
-  const APP_VERSION = 'v49';
+  const APP_VERSION = 'v50';
   let bannerSlideIdx = 0;
   let bannerAutoTimer = null;
 
