@@ -1148,6 +1148,7 @@
     const withPhotos = catEntries.filter((e) => e.photos?.length).length;
     const starredCount = catEntries.filter(isStarredEntry).length;
     const yearsSet = new Set(catEntries.map((e) => parseISO(e.date)?.y).filter(Boolean));
+    const mahimaCount = (state.data.mahimaVachano || []).length;
     $('stats-row').innerHTML = `
       <button type="button" class="stat-card stat-card-btn" data-stat="all" title="View all entries">
         <div class="stat-num">${catEntries.length}</div><div class="stat-label">${state.activeCategory === 'prasang' ? 'Total Prasangs' : 'Total Smrutis'} →</div>
@@ -1161,11 +1162,18 @@
       <button type="button" class="stat-card stat-card-btn" data-stat="photos" title="View smrutis with photos">
         <div class="stat-num">${withPhotos}</div><div class="stat-label">With Photos →</div>
       </button>
+      <button type="button" class="stat-card stat-card-btn" data-stat="mahima" title="Open Mahima Vachano">
+        <div class="stat-num">${mahimaCount}</div><div class="stat-label">🙏 Mahima Vachano →</div>
+      </button>
     `;
     $('stats-row').querySelectorAll('.stat-card-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const kind = btn.dataset.stat;
         state.photosOnly = false;
+        if (kind === 'mahima') {
+          switchView('mahima');
+          return;
+        }
         if (kind === 'star') {
           switchView('starred');
           return;
@@ -1659,7 +1667,7 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
-  const APP_VERSION = 'v50';
+  const APP_VERSION = 'v51';
   let bannerSlideIdx = 0;
   let bannerAutoTimer = null;
 

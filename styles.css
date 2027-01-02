@@ -432,8 +432,8 @@ html, body {
 
 .stats-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 0.75rem;
   margin-bottom: 1.5rem;
 }
 .stat-card {
