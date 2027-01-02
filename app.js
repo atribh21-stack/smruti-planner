@@ -518,6 +518,13 @@
     } catch {}
   }
 
+  function clearDeviceRemember() {
+    try {
+      localStorage.removeItem('smruti_device_pw');
+      localStorage.removeItem('smruti_device_user');
+    } catch {}
+  }
+
   function saveSessionUnlock(pw) {
     try {
       if (state.data.settings?.stayUnlockedOnRefresh !== false) {
@@ -527,7 +534,18 @@
         sessionStorage.removeItem('smruti_session_pw');
         sessionStorage.removeItem('smruti_session_user');
       }
+      if ($('unlock-remember-device')?.checked) {
+        localStorage.setItem('smruti_device_pw', btoa(unescape(encodeURIComponent(pw))));
+        localStorage.setItem('smruti_device_user', state.username || '');
+      }
     } catch {}
+  }
+
+  function markSyncedNow() {
+    const iso = new Date().toISOString();
+    try { localStorage.setItem('smruti_last_sync_at', iso); } catch {}
+    if (state.data?.settings) state.data.settings.lastBackupOrSyncAt = iso;
+    updateVersionAndSyncStatus();
   }
 
   function startDriveSyncInterval() {
@@ -1667,7 +1685,7 @@
     if (bm) { bm.textContent = String(mahimaCnt); bm.classList.toggle('hidden', mahimaCnt === 0); }
   }
 
-  const APP_VERSION = 'v52';
+  const APP_VERSION = 'v53';
   let bannerSlideIdx = 0;
   let bannerAutoTimer = null;
 
@@ -1794,7 +1812,10 @@
   }
 
   function updateVersionAndSyncStatus() {
-    const lastISO = state.data?.settings?.lastBackupOrSyncAt || '';
+    let lastISO = state.data?.settings?.lastBackupOrSyncAt || '';
+    if (!lastISO) {
+      try { lastISO = localStorage.getItem('smruti_last_sync_at') || ''; } catch {}
+    }
     const lastTxt = lastISO
       ? `Synced ${new Date(lastISO).toLocaleDateString()} ${new Date(lastISO).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
       : 'Not synced yet';
@@ -3669,8 +3690,8 @@
     });
 
     // Topbar & Lock
-    $('btn-lock').addEventListener('click', () => lockVault('Vault locked.'));
-    $('btn-mobile-lock').addEventListener('click', () => lockVault('Vault locked.'));
+    $('btn-lock').addEventListener('click', () => { clearDeviceRemember(); lockVault('Vault locked.'); });
+    $('btn-mobile-lock').addEventListener('click', () => { clearDeviceRemember(); lockVault('Vault locked.'); });
     $('btn-new-smruti').addEventListener('click', () => openNewModal());
     $('btn-mobile-new').addEventListener('click', () => openNewModal());
     $('btn-load-demo').addEventListener('click', loadSampleSmrutis);
@@ -4938,44 +4959,80 @@
   function exportPrintablePDF() {
     const { scope, entries } = getFilteredExportEntries();
     if (!entries.length) return showExportMsg('No smrutis found for this selection.', false);
-    const w = window.open('', '_blank');
-    if (!w) return showExportMsg('Popup blocked — allow popups to open the printable PDF book.', false);
     const label = scope === 'all' ? 'All Years' : scope === 'nodate' ? 'Undated Smrutis' : `Year ${scope}`;
-    const html = `<!DOCTYPE html>
-<html><head><meta charset="UTF-8"><title>Smruti Book — ${escapeHTML(label)}</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600;700&display=swap" rel="stylesheet">
-<style>
-  body { font-family: 'Inter','Noto Sans Gujarati',sans-serif; max-width: 780px; margin: 28px auto; color: #2b2218; line-height: 1.55; padding: 0 20px; }
-  h1 { text-align: center; color: #b85d19; margin-bottom: 4px; }
-  .sub { text-align: center; color: #706253; margin-bottom: 28px; }
-  .entry { border-top: 1px solid #e6ddd0; padding: 16px 0; page-break-inside: avoid; }
-  .date { font-weight: 700; color: #b85d19; font-size: 0.95rem; }
-  h2 { margin: 4px 0 6px; font-size: 1.12rem; }
-  .body { white-space: pre-wrap; margin: 0; }
-  blockquote { margin: 8px 0 0; padding: 6px 12px; border-left: 3px solid #b85d19; background: #faf7f2; font-style: italic; }
-  .meta { font-size: 0.82rem; color: #706253; margin-top: 6px; }
-  .photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .photos img { height: 120px; border-radius: 6px; object-fit: cover; }
-  @media print { .noprint { display: none; } }
-</style></head><body>
-<div class="noprint" style="text-align:right;margin-bottom:16px;"><button onclick="window.print()" style="padding:8px 16px;background:#b85d19;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:600;">🖨 Print / Save as PDF</button></div>
-<h1>🪔 Smruti Book</h1>
-<p class="sub">${escapeHTML(label)} • ${entries.length} Smruti(s)</p>
-${entries.map((e) => `
+    const baseUrl = window.location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+    const logoUrl = `${baseUrl}logo.jpg`;
+    let lastYear = '';
+    const entriesHTML = entries.map((e) => {
+      const yr = e.date ? e.date.slice(0, 4) : 'No Date';
+      const yrDivider = (scope === 'all' && yr !== lastYear)
+        ? `<div class="year-break">${yr === 'No Date' ? 'Undated Smrutis' : `Year ${escapeHTML(yr)}`}</div>`
+        : '';
+      lastYear = yr;
+      return `${yrDivider}
   <div class="entry">
-    <div class="date">${escapeHTML(formatDisplayDate(e.date))}</div>
+    <div class="entry-head">
+      <div class="date">${escapeHTML(formatDisplayDate(e.date))}</div>
+      ${e.location ? `<div class="loc-badge">📍 ${escapeHTML(e.location)}</div>` : ''}
+    </div>
     ${e.title ? `<h2>${escapeHTML(e.title)}</h2>` : ''}
     <p class="body">${escapeHTML(e.body)}</p>
     ${e.quote ? `<blockquote>“${escapeHTML(e.quote)}”</blockquote>` : ''}
     ${(e.photos && e.photos.length) ? `<div class="photos">${e.photos.map((src) => `<img src="${src}">`).join('')}</div>` : ''}
-    <div class="meta">${escapeHTML([e.location, ...(e.tags || [])].filter(Boolean).join(' • '))}</div>
-  </div>
-`).join('')}
+    ${(e.tags && e.tags.length) ? `<div class="meta">${escapeHTML(e.tags.join(' • '))}</div>` : ''}
+  </div>`;
+    }).join('');
+    const html = `<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Smruti Book — ${escapeHTML(label)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  body { font-family: 'Inter','Noto Sans Gujarati',sans-serif; max-width: 780px; margin: 24px auto; color: #2b2218; line-height: 1.58; padding: 0 20px 40px; background: #fff; }
+  .book-header { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 6px; }
+  .book-logo { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; border: 2.5px solid #b85d19; }
+  h1 { color: #b85d19; margin: 0; font-size: 1.75rem; }
+  .sub { text-align: center; color: #706253; margin: 0 0 24px; font-size: 0.95rem; }
+  .year-break { margin: 26px 0 6px; padding: 6px 14px; background: #fae9d5; color: #8c410d; font-weight: 700; font-size: 1.05rem; border-radius: 8px; page-break-before: always; }
+  .year-break:first-of-type { page-break-before: auto; }
+  .entry { border-top: 1px solid #e6ddd0; padding: 16px 0; page-break-inside: avoid; }
+  .entry-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .date { font-weight: 700; color: #b85d19; font-size: 1.06rem; }
+  .loc-badge { font-size: 0.85rem; font-weight: 600; color: #5c4936; background: #f6ecde; border: 1px solid #e6d5bf; padding: 2px 10px; border-radius: 999px; }
+  h2 { margin: 6px 0 8px; font-size: 1.26rem; color: #1f1710; }
+  .body { white-space: pre-wrap; margin: 0; font-size: 0.97rem; }
+  blockquote { margin: 8px 0 0; padding: 6px 12px; border-left: 3px solid #b85d19; background: #faf7f2; font-style: italic; }
+  .meta { font-size: 0.82rem; color: #706253; margin-top: 8px; }
+  .photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .photos img { height: 120px; border-radius: 6px; object-fit: cover; }
+  .toolbar { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .tbtn { padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem; border: 1px solid #b85d19; }
+  .tbtn-primary { background: #b85d19; color: #fff; }
+  .tbtn-sec { background: #fff; color: #b85d19; }
+  @media print { .noprint { display: none !important; } body { margin: 0; padding: 0 12px; } }
+</style></head><body>
+<div class="noprint toolbar">
+  <button class="tbtn tbtn-sec" onclick="const b=new Blob([document.documentElement.outerHTML],{type:'text/html'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='smruti-book.html';a.click();">⬇ Save HTML File</button>
+  <button class="tbtn tbtn-primary" onclick="window.print()">🖨 Print / Save as PDF</button>
+</div>
+<div class="book-header"><img src="${logoUrl}" alt="Smruti" class="book-logo" /><h1>Smruti Book</h1></div>
+<p class="sub">${escapeHTML(label)} • ${entries.length} Entry(s)</p>
+${entriesHTML}
 </body></html>`;
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
-    showExportMsg(`Opened printable PDF book (${entries.length} smrutis)!`);
+    const w = window.open('', '_blank');
+    if (w) {
+      w.document.open();
+      w.document.write(html);
+      w.document.close();
+      showExportMsg(`Opened printable book (${entries.length} entries)! On iPad, tap "⬇ Save HTML File" or Share → Print → Save to Files.`);
+    } else {
+      // Fallback download directly when popup is blocked (e.g., iPad standalone PWA)
+      const blob = new Blob([html], { type: 'text/html' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `smruti-book-${scope}.html`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showExportMsg(`Downloaded smruti-book-${scope}.html (${entries.length} entries) — open it in Safari & tap Share → Print to save PDF!`);
+    }
   }
 
   // ---------- Google Drive Encrypted Live Sync ----------
@@ -5404,6 +5461,7 @@ ${entries.map((e) => `
           }
 
           if (changedLocal) {
+            markSyncedNow();
             const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             updateDriveUI('synced', `Merged at ${t}`);
             if (!quietIfUpToDate) {
@@ -5412,6 +5470,7 @@ ${entries.map((e) => `
             return;
           }
 
+          markSyncedNow();
           const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           updateDriveUI('synced', `Up to date (${t})`);
           if (!quietIfUpToDate) showToast('Already up to date with Google Drive!');
@@ -5435,6 +5494,7 @@ ${entries.map((e) => `
         return;
       }
 
+      markSyncedNow();
       const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       updateDriveUI('synced', `Up to date (${t})`);
       if (!quietIfUpToDate) showToast('Already up to date with Google Drive!');
@@ -5479,6 +5539,16 @@ ${entries.map((e) => `
     try {
       savedUser = sessionStorage.getItem('smruti_session_user') || '';
       savedPw = sessionStorage.getItem('smruti_session_pw');
+      if (!savedPw) {
+        const devPw = localStorage.getItem('smruti_device_pw');
+        const devUser = localStorage.getItem('smruti_device_user') || '';
+        if (devPw) {
+          savedPw = decodeURIComponent(escape(atob(devPw)));
+          savedUser = devUser;
+          sessionStorage.setItem('smruti_session_pw', savedPw);
+          sessionStorage.setItem('smruti_session_user', savedUser);
+        }
+      }
     } catch {}
     state.username = savedUser;
     state.vaultRecord = await SmrutiStorage.getVaultRecord(savedUser);
